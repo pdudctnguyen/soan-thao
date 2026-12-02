@@ -4,7 +4,7 @@
  *
  * Mỗi lần học sinh bấm "Nộp bài":
  *   - thêm một dòng vào trang tính "Kết quả"
- *   - lưu tệp .docx / .xlsx / .pptx vào thư mục Drive "Bài nộp Soạn thảo/<Lớp>/"
+ *   - lưu tệp .docx / .xlsx / .pptx / .png vào thư mục Drive "Bài nộp Soạn thảo/<Lớp>/"
  * Trang tính "Bảng điểm" tự tổng hợp điểm cao nhất của mỗi học sinh theo từng bài.
  */
 
@@ -33,6 +33,8 @@ function doPost(e) {
         docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        png: 'image/png',
+        jpg: 'image/jpeg',
       }
       const duoi = MIME[d.duoiTep] ? d.duoiTep : 'docx'
       const mime = MIME[duoi]

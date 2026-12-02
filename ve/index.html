@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vẽ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2' y='2' width='20' height='20' rx='4' fill='%236b3fa0'/%3E%3Ccircle cx='8' cy='9' r='2' fill='%23ffd54f'/%3E%3Ccircle cx='14' cy='7' r='2' fill='%2381d4fa'/%3E%3Ccircle cx='16' cy='13' r='2' fill='%23ef5350'/%3E%3Cpath d='M5 19c3-1 4-4 7-4' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+</head>
+<body class="paint-app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="8" cy="9" r="2.2" fill="currentColor"/><circle cx="14" cy="7" r="2.2" fill="currentColor" opacity=".7"/><circle cx="16.5" cy="13" r="2.2" fill="currentColor" opacity=".5"/><path d="M4 20c3-1 5-5 9-5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+      <span>Vẽ</span>
+    </div>
+    <input id="fileName" class="filename" value="Bức tranh của em" aria-label="Tên tệp" />
+    <span id="saveState" class="save-state">Đã lưu tạm</span>
+    <div class="spacer"></div>
+    <a class="app-switch" href="../" title="Mở phần mềm Soạn thảo văn bản">↗ Soạn thảo</a>
+    <a class="app-switch" href="../bang-tinh/" title="Mở phần mềm Bảng tính">↗ Bảng tính</a>
+    <a class="app-switch" href="../trinh-chieu/" title="Mở phần mềm Trình chiếu">↗ Trình chiếu</a>
+    <label class="level">Giao diện
+      <select id="level">
+        <option value="5" selected>Lớp 5</option>
+        <option value="99">Đầy đủ</option>
+      </select>
+    </label>
+    <button id="toggleLessons" class="btn-primary">Bài tập</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="file">Tệp</button>
+    <button data-tab="home" class="active">Trang chủ</button>
+    <button data-tab="view">Xem</button>
+  </nav>
+
+  <section class="ribbon">
+    <!-- TỆP -->
+    <div class="panel" data-panel="file">
+      <div class="group"><div class="row">
+        <button class="big" data-act="new"><i class="ic">＋</i>Tranh mới</button>
+        <button class="big" data-act="open"><i class="ic">📂</i>Mở ảnh</button>
+        <button class="big" data-act="savePng"><i class="ic">💾</i>Lưu về máy<br>(.png)</button>
+        <button class="big" data-act="saveJpg"><i class="ic">🖼</i>Lưu dạng<br>.jpg</button>
+        <button class="big" data-act="print"><i class="ic">🖨</i>In</button>
+      </div><div class="label">Tệp</div></div>
+      <div class="group"><div class="row">
+        <button class="big" data-act="submit"><i class="ic">📤</i>Nộp bài</button>
+        <button class="big" data-act="student"><i class="ic">👤</i>Tên &amp; lớp</button>
+        <button class="big" data-act="submitSetup"><i class="ic">⚙</i>Cài đặt nộp bài (GV)</button>
+      </div><div class="label">Nộp bài cho thầy cô</div></div>
+      <input type="file" id="openInput" accept="image/*" hidden />
+    </div>
+
+    <!-- TRANG CHỦ -->
+    <div class="panel active" data-panel="home">
+      <div class="group">
+        <div class="row">
+          <button data-act="undo" title="Hoàn tác (Ctrl+Z)" class="undo">↶</button>
+          <button data-act="redo" title="Làm lại (Ctrl+Y)" class="undo">↷</button>
+        </div>
+        <div class="row">
+          <button data-act="paste" title="Dán (Ctrl+V)">📋</button>
+          <button data-act="cut" title="Cắt (Ctrl+X)">✂</button>
+          <button data-act="copy" title="Sao chép (Ctrl+C)">⧉</button>
+        </div>
+        <div class="label">Hoàn tác · Bộ nhớ tạm</div>
+      </div>
+      <div class="group">
+        <div class="row">
+          <span class="split split-tall">
+            <button class="big" data-tool="select" title="Chọn vùng hình chữ nhật"><i class="ic">⬚</i>Chọn</button>
+            <button data-pop="selectPop" class="caret" title="Tuỳ chọn vùng chọn">▾</button>
+          </span>
+          <div class="col">
+            <button data-act="crop" title="Cắt ảnh theo vùng chọn">⌗ Cắt ảnh</button>
+            <button data-act="resize" title="Đổi kích thước ảnh">⤢ Đổi cỡ</button>
+            <button data-pop="rotatePop" title="Xoay, lật">⟳ Xoay ▾</button>
+          </div>
+        </div>
+        <div class="label">Ảnh</div>
+      </div>
+      <div class="group">
+        <div class="row tools">
+          <button data-tool="pencil" title="Bút chì">✏</button>
+          <button data-tool="fill" title="Đổ màu (tô màu vùng kín)">🪣</button>
+          <button data-tool="text" title="Chữ (A)"><b class="serif">A</b></button>
+        </div>
+        <div class="row tools">
+          <button data-tool="eraser" title="Tẩy (tô bằng Màu 2)">▱</button>
+          <button data-tool="picker" title="Hút màu: bấm vào tranh để lấy màu">💧</button>
+          <button data-tool="zoom" title="Kính lúp: bấm để phóng to, chuột phải để thu nhỏ">🔍</button>
+        </div>
+        <div class="label">Công cụ</div>
+      </div>
+      <div class="group">
+        <div class="row">
+          <span class="split split-tall">
+            <button class="big" data-tool="brush" id="brushBtn" title="Cọ"><i class="ic" id="brushIc">🖌</i>Cọ</button>
+            <button data-pop="brushPop" class="caret" title="Chọn kiểu cọ">▾</button>
+          </span>
+        </div>
+        <div class="label">Cọ</div>
+      </div>
+      <div class="group">
+        <div class="row">
+          <div class="shape-gallery" id="shapeGallery"></div>
+          <div class="col">
+            <button data-pop="outlinePop" title="Đường viền của hình">▢ Viền ▾</button>
+            <button data-pop="fillPop" title="Tô bên trong hình">◼ Tô ▾</button>
+          </div>
+        </div>
+        <div class="label">Hình dạng</div>
+      </div>
+      <div class="group">
+        <div class="row">
+          <button class="big" data-pop="sizePop"><i class="ic" id="sizeIc">≡</i>Cỡ nét ▾</button>
+        </div>
+        <div class="label">Cỡ</div>
+      </div>
+      <div class="group">
+        <div class="row">
+          <button class="big color-slot active" id="slot1" title="Màu 1 (bấm chuột trái để vẽ)"><span class="sw-big" id="c1Box"></span>Màu 1</button>
+          <button class="big color-slot" id="slot2" title="Màu 2 (bấm chuột phải để vẽ; tẩy và nền chữ dùng màu này)"><span class="sw-big sm" id="c2Box"></span>Màu 2</button>
+          <div class="palette" id="palette"></div>
+          <label class="big edit-color" title="Chọn màu khác"><i class="ic">🎨</i>Sửa màu<input type="color" id="customColor" /></label>
+        </div>
+        <div class="label">Màu</div>
+      </div>
+      <div class="group hidden" id="textGroup">
+        <div class="row">
+          <select id="txtFont" class="w-font"></select>
+          <select id="txtSize" class="w-size"></select>
+        </div>
+        <div class="row">
+          <button data-tfmt="b" title="In đậm"><b>B</b></button>
+          <button data-tfmt="i" title="In nghiêng"><i class="serif">I</i></button>
+          <button data-tfmt="u" title="Gạch chân"><u>U</u></button>
+          <label class="chk"><input type="checkbox" id="txtOpaque" /> Nền (Màu 2)</label>
+        </div>
+        <div class="label">Văn bản</div>
+      </div>
+    </div>
+
+    <!-- XEM -->
+    <div class="panel" data-panel="view">
+      <div class="group">
+        <div class="row">
+          <button class="big" data-act="zoomIn"><i class="ic">＋</i>Phóng to</button>
+          <button class="big" data-act="zoomOut"><i class="ic">－</i>Thu nhỏ</button>
+          <button class="big" data-act="zoom100"><i class="ic">1:1</i>100%</button>
+          <button class="big" data-act="zoomFit"><i class="ic">⤢</i>Vừa màn hình</button>
+        </div>
+        <div class="label">Thu phóng</div>
+      </div>
+      <div class="group">
+        <div class="row"><label class="chk"><input type="checkbox" id="showGrid" /> Đường lưới</label></div>
+        <div class="label">Hiện</div>
+      </div>
+    </div>
+  </section>
+
+  <main class="workspace pt-work">
+    <div class="pt-stage" id="stage">
+      <div class="pt-wrap" id="wrap">
+        <canvas id="cv"></canvas>
+        <canvas id="ov"></canvas>
+        <div class="pt-grid" id="gridOv"></div>
+        <textarea id="txtBox" class="txt-box hidden" spellcheck="false"></textarea>
+        <div class="cv-h h-e" data-ch="e" title="Kéo để đổi khổ tranh"></div>
+        <div class="cv-h h-s" data-ch="s" title="Kéo để đổi khổ tranh"></div>
+        <div class="cv-h h-se" data-ch="se" title="Kéo để đổi khổ tranh"></div>
+      </div>
+    </div>
+    <aside class="lessons hidden" id="lessons">
+      <div class="lessons-head">
+        <strong>Bài tập thực hành</strong>
+        <button class="icon" id="closeLessons" title="Đóng">✕</button>
+      </div>
+      <div id="lessonList" class="lesson-list"></div>
+      <div id="lessonView" class="lesson-view hidden"></div>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="posInfo">↖ —</span>
+    <span id="selInfo"></span>
+    <span id="sizeInfo"></span>
+    <span class="spacer"></span>
+    <label class="zoom">Thu phóng <input type="range" id="zoomRange" min="12" max="800" step="1" value="100" /> <span id="zoomVal">100%</span></label>
+  </footer>
+
+  <!-- POPOVERS -->
+  <div class="pop list" id="selectPop">
+    <button data-sel="all"><b>Chọn tất cả</b><small>Ctrl+A</small></button>
+    <button data-sel="invert"><b>Bỏ chọn</b><small>Esc</small></button>
+    <button data-sel="delete"><b>Xoá vùng chọn</b><small>Delete</small></button>
+    <label class="pop-check"><input type="checkbox" id="selTransparent" /> Nền trong suốt khi di chuyển<br><small>(phần có Màu 2 không đè lên tranh)</small></label>
+  </div>
+  <div class="pop list" id="rotatePop">
+    <button data-rot="r90"><b>↻ Xoay phải 90°</b></button>
+    <button data-rot="l90"><b>↺ Xoay trái 90°</b></button>
+    <button data-rot="180"><b>⟲ Xoay 180°</b></button>
+    <button data-rot="flipV"><b>⇅ Lật dọc</b></button>
+    <button data-rot="flipH"><b>⇆ Lật ngang</b></button>
+  </div>
+  <div class="pop list" id="brushPop">
+    <button data-brush="round"><b>🖌 Cọ tròn</b></button>
+    <button data-brush="calli"><b>✒ Bút thư pháp</b></button>
+    <button data-brush="air"><b>💨 Bình xịt</b></button>
+    <button data-brush="marker"><b>🖍 Bút dạ (trong mờ)</b></button>
+    <button data-brush="crayon"><b>🖍 Bút sáp</b></button>
+  </div>
+  <div class="pop list" id="outlinePop">
+    <button data-outline="solid"><b>━ Có viền (Màu 1)</b></button>
+    <button data-outline="none"><b>Không viền</b></button>
+  </div>
+  <div class="pop list" id="fillPop">
+    <button data-fillmode="none"><b>Không tô</b></button>
+    <button data-fillmode="solid"><b>◼ Tô màu (Màu 2)</b></button>
+  </div>
+  <div class="pop list" id="sizePop"></div>
+
+  <!-- DIALOGS -->
+  <dialog id="alertDialog">
+    <form method="dialog">
+      <h3 id="alertTitle">Thông báo</h3>
+      <p id="alertText"></p>
+      <div class="dlg-actions"><button value="cancel" id="alertCancel">Huỷ</button><button value="ok" class="btn-primary" id="alertOk">Đồng ý</button></div>
+    </form>
+  </dialog>
+  <dialog id="resizeDialog">
+    <form method="dialog">
+      <h3>Đổi kích thước</h3>
+      <p class="dlg-note" id="resizeNote"></p>
+      <fieldset class="col-fields">
+        <label><span><input type="radio" name="unit" value="pct" checked /> Phần trăm</span> <span><input type="radio" name="unit" value="px" /> Điểm ảnh</span></label>
+        <label>Ngang <input name="w" type="number" min="1" /></label>
+        <label>Dọc <input name="h" type="number" min="1" /></label>
+        <label class="left"><input type="checkbox" name="keep" checked /> Giữ tỉ lệ</label>
+      </fieldset>
+      <div class="dlg-actions"><button value="cancel" formnovalidate>Huỷ</button><button value="ok" class="btn-primary">Đồng ý</button></div>
+    </form>
+  </dialog>
+  <dialog id="setupDialog">
+    <form method="dialog">
+      <h3>Cài đặt nộp bài (dành cho giáo viên)</h3>
+      <p class="dlg-note">Dán địa chỉ ứng dụng web Apps Script (kết thúc bằng <code>/exec</code>). Dùng chung với các phần mềm khác.</p>
+      <fieldset class="col-fields">
+        <label>Địa chỉ nộp bài <input name="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" /></label>
+        <label>Mã bảo vệ (nếu có) <input name="khoa" maxlength="40" autocomplete="off" /></label>
+      </fieldset>
+      <div class="dlg-row"><button type="button" id="testSubmit">Kiểm tra kết nối</button><span id="testResult" class="dlg-note"></span></div>
+      <div id="linkBox" class="link-box hidden">
+        <div class="dlg-note">Gửi đường link này cho học sinh (đã kèm địa chỉ nộp bài):</div>
+        <div class="dlg-row"><input id="studentLink" readonly /><button type="button" id="copyLink">Sao chép</button></div>
+      </div>
+      <div id="examBox" class="link-box hidden">
+        <div class="dlg-note"><b>Link kiểm tra</b> — ẩn gợi ý, tính giờ, mỗi em chỉ nộp một lần, hết giờ tự nộp:</div>
+        <div class="dlg-row"><select id="examLesson"></select><input id="examMinutes" type="number" min="5" max="180" value="30" class="exam-min" /> phút</div>
+        <div class="dlg-row"><input id="examLinkOut" readonly /><button type="button" id="copyExam">Sao chép</button></div>
+      </div>
+      <div class="dlg-actions"><button value="cancel" formnovalidate>Đóng</button><button value="ok" class="btn-primary">Lưu cài đặt</button></div>
+    </form>
+  </dialog>
+
+  <div class="pt-print" id="printArea"></div>
+  <div class="toast hidden" id="toast"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
