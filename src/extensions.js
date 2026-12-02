@@ -248,3 +248,37 @@ export const PageBreak = Node.create({
     return { 'Mod-Enter': () => this.editor.commands.setPageBreak() }
   },
 })
+
+// ---------------- Tô nền & đường viền ô bảng (giống Table Design của Word) ----------------
+// bg: màu nền ô · bd: các cạnh có viền ('tblr', '' = không viền, null = đủ 4 cạnh) · bc: màu viền
+export const CellStyle = Extension.create({
+  name: 'cellStyle',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['tableCell', 'tableHeader'],
+        attributes: {
+          bg: {
+            default: null,
+            parseHTML: (el) => el.getAttribute('data-bg') || null,
+            renderHTML: (a) => (a.bg ? { 'data-bg': a.bg, style: `background-color: ${a.bg}` } : {}),
+          },
+          bd: {
+            default: null,
+            parseHTML: (el) => el.getAttribute('data-bd'),
+            renderHTML: (a) => {
+              if (a.bd == null) return {}
+              const off = [['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']].filter(([k]) => !a.bd.includes(k)).map(([, s]) => `border-${s}-style: hidden`)
+              return { 'data-bd': a.bd, style: off.join('; ') }
+            },
+          },
+          bc: {
+            default: null,
+            parseHTML: (el) => el.getAttribute('data-bc') || null,
+            renderHTML: (a) => (a.bc ? { 'data-bc': a.bc, style: `border-color: ${a.bc}` } : {}),
+          },
+        },
+      },
+    ]
+  },
+})

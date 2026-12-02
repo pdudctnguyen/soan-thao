@@ -35,6 +35,7 @@
     <button data-tab="formula">Công thức</button>
     <button data-tab="data" data-lop="8">Dữ liệu</button>
     <button data-tab="layout">Bố cục trang</button>
+    <button data-tab="view">Xem</button>
     <button data-tab="chart" class="ctx hidden" id="chartTab">Biểu đồ</button>
   </nav>
 
@@ -66,10 +67,14 @@
       </div>
       <div class="group">
         <div class="row">
-          <button data-act="paste" title="Dán (Ctrl+V)" class="tall"><i class="ic">📋</i>Dán</button>
+          <span class="split split-tall">
+            <button data-act="paste" title="Dán (Ctrl+V)" class="tall"><i class="ic">📋</i>Dán</button>
+            <button data-pop="pastePop" class="caret" title="Dán đặc biệt">▾</button>
+          </span>
           <div class="col">
             <button data-act="cut" title="Cắt (Ctrl+X)">✂ Cắt</button>
             <button data-act="copy" title="Sao chép (Ctrl+C)">⧉ Sao chép</button>
+            <button data-act="painter" id="painterBtn" title="Chổi định dạng: bấm một lần để dùng một lần, nháy đúp để dùng nhiều lần (Esc để thôi)">🖌 Chổi định dạng</button>
           </div>
         </div>
         <div class="label">Bộ nhớ tạm</div>
@@ -138,7 +143,7 @@
         <div class="row">
           <button class="big" data-pop="insertPop"><i class="ic">⊞</i>Chèn ▾</button>
           <button class="big" data-pop="deletePop"><i class="ic">⊟</i>Xoá ▾</button>
-          <button class="big" data-act="colWidth"><i class="ic">↔</i>Độ rộng<br>cột…</button>
+          <button class="big" data-pop="formatPop"><i class="ic">▤</i>Định<br>dạng ▾</button>
         </div>
         <div class="label">Ô</div>
       </div>
@@ -149,6 +154,10 @@
             <button data-pop="autoPop" class="caret" title="Hàm khác">▾</button>
           </span>
           <button data-act="clearAll" title="Xoá nội dung và định dạng">⌫ Xoá hết</button>
+        </div>
+        <div class="row">
+          <button data-act="find" title="Tìm (Ctrl+F)">🔍 Tìm</button>
+          <button data-act="replace" title="Thay thế (Ctrl+H)">⇄ Thay thế</button>
         </div>
         <div class="row" data-lop="8">
           <button data-act="sortAsc" title="Sắp xếp tăng dần">A→Z</button>
@@ -231,6 +240,21 @@
           <label class="chk"><input type="checkbox" id="fitWidth" checked /> Vừa một trang ngang</label>
         </div>
         <div class="label">Tuỳ chọn in</div>
+      </div>
+    </div>
+
+    <!-- XEM -->
+    <div class="panel" data-panel="view">
+      <div class="group">
+        <div class="row">
+          <button class="big" data-pop="freezePop" id="freezeBtn"><i class="ic">⊞</i>Cố định<br>hàng/cột ▾</button>
+        </div>
+        <div class="label">Cửa sổ</div>
+      </div>
+      <div class="group">
+        <div class="row"><label class="chk"><input type="checkbox" id="showGrid" checked /> Đường lưới</label></div>
+        <div class="row"><label class="chk"><input type="checkbox" id="showHeads" checked /> Tiêu đề hàng, cột</label></div>
+        <div class="label">Hiện</div>
       </div>
     </div>
 
@@ -340,6 +364,30 @@
     <button data-psize="Letter"><b>Letter</b></button>
   </div>
   <div class="pop filter-pop" id="filterPop"></div>
+  <div class="pop list" id="pastePop">
+    <button data-paste="all"><b>📋 Dán</b><small>Ctrl+V</small></button>
+    <button data-paste="values"><b>123 Chỉ dán giá trị</b><small>bỏ công thức, giữ kết quả</small></button>
+    <button data-paste="formulas"><b>fx Chỉ dán công thức</b><small>không lấy định dạng</small></button>
+    <button data-paste="formats"><b>🖌 Chỉ dán định dạng</b><small>giữ nguyên nội dung ô đích</small></button>
+  </div>
+  <div class="pop list" id="formatPop">
+    <div class="pop-title">Kích thước ô</div>
+    <button data-fmt="rowHeight"><b>↕ Chiều cao hàng…</b></button>
+    <button data-fmt="autoRow"><b>Tự vừa chiều cao hàng</b></button>
+    <button data-fmt="colWidth"><b>↔ Độ rộng cột…</b></button>
+    <button data-fmt="autoCol"><b>Tự vừa độ rộng cột</b></button>
+    <div class="pop-title">Ẩn &amp; hiện</div>
+    <button data-fmt="hideRows"><b>Ẩn hàng</b></button>
+    <button data-fmt="hideCols"><b>Ẩn cột</b></button>
+    <button data-fmt="unhideRows"><b>Bỏ ẩn hàng</b><small>chọn các hàng hai bên hàng bị ẩn</small></button>
+    <button data-fmt="unhideCols"><b>Bỏ ẩn cột</b><small>chọn các cột hai bên cột bị ẩn</small></button>
+  </div>
+  <div class="pop list" id="freezePop">
+    <button data-freeze="cell"><b>Cố định vùng</b><small>giữ các hàng phía trên và các cột bên trái ô đang chọn</small></button>
+    <button data-freeze="row"><b>Cố định hàng trên cùng</b></button>
+    <button data-freeze="col"><b>Cố định cột đầu tiên</b></button>
+    <button data-freeze="none"><b>Bỏ cố định</b></button>
+  </div>
   <div class="pop list" id="ctxMenu"></div>
   <div class="pop list dv-list" id="dvList"></div>
 
@@ -412,6 +460,14 @@
     </form>
   </dialog>
 
+  <dialog id="rowHeightDialog">
+    <form method="dialog">
+      <h3>Chiều cao hàng</h3>
+      <fieldset class="col-fields"><label>Chiều cao (điểm ảnh) <input name="h" type="number" min="8" max="400" /></label></fieldset>
+      <div class="dlg-actions"><button value="cancel">Huỷ</button><button value="ok" class="btn-primary">Đồng ý</button></div>
+    </form>
+  </dialog>
+
   <dialog id="chartDataDialog">
     <form method="dialog">
       <h3>Vùng dữ liệu biểu đồ</h3>
@@ -461,6 +517,25 @@
       <div class="dlg-actions"><button value="cancel" formnovalidate>Đóng</button><button value="ok" class="btn-primary">Lưu cài đặt</button></div>
     </form>
   </dialog>
+
+  <div class="findbar hidden" id="findbar">
+    <div class="find-row">
+      <input id="findText" placeholder="Tìm…" autocomplete="off" />
+      <span id="findCount" class="find-count"></span>
+      <button id="findNext" title="Tìm tiếp (Enter)">Tìm tiếp</button>
+      <button class="icon" id="closeFind" title="Đóng (Esc)">✕</button>
+    </div>
+    <div class="find-row">
+      <label class="mc"><input type="checkbox" id="matchCase" /> Phân biệt hoa/thường</label>
+      <label class="mc"><input type="checkbox" id="matchWhole" /> Khớp cả ô</label>
+      <label class="mc">Tìm trong <select id="lookIn"><option value="f">Công thức</option><option value="v">Giá trị</option></select></label>
+    </div>
+    <div class="find-row" id="replaceRow">
+      <input id="replaceText" placeholder="Thay bằng…" autocomplete="off" />
+      <button id="replaceOne">Thay thế</button>
+      <button id="replaceAll">Thay tất cả</button>
+    </div>
+  </div>
 
   <div class="print-area" id="printArea"></div>
   <div class="toast hidden" id="toast"></div>

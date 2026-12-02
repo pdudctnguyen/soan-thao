@@ -5,7 +5,8 @@ import TextAlign from '@tiptap/extension-text-align'
 import Highlight from '@tiptap/extension-highlight'
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
 import Subscript from './subsup.js'
-import { ParagraphFormat, ListStyle, WrapImage, PageNumber, PageBreak, BULLET_STYLES, NUMBER_STYLES, FREE_WRAPS } from './extensions.js'
+import { ParagraphFormat, ListStyle, WrapImage, PageNumber, PageBreak, CellStyle, BULLET_STYLES, NUMBER_STYLES, FREE_WRAPS } from './extensions.js'
+import { CellSelection, TableMap } from '@tiptap/pm/tables'
 import { Pagination, repaginate, geometry, PAGE_GAP } from './pagination.js'
 import { findNext, replaceAll, replaceCurrent, findAll } from './find-replace.js'
 import { PAGE_SIZES, DEFAULT_PAGE, applyPage } from './page.js'
@@ -56,7 +57,7 @@ const commonExtensions = () => [
 ]
 const body = new Editor({
   element: $('#editor'),
-  extensions: [...commonExtensions(), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, Pagination, PageBreak],
+  extensions: [...commonExtensions(), Table.configure({ resizable: true }), TableRow, TableHeader, TableCell, CellStyle, Pagination, PageBreak],
   content: '<p></p>',
   onUpdate: () => { scheduleSave(); updateStatus() },
   onSelectionUpdate: () => syncToolbar(),
@@ -198,6 +199,201 @@ function insertTable(rows, cols) {
   closePops()
 }
 
+// ---------------- Kiểu bảng: tô màu ô, đường viền ----------------
+// Các ô đang chọn (kéo chuột chọn nhiều ô, hoặc ô có con trỏ) kèm vị trí hàng/cột trong bảng
+function selectedCells() {
+  const { state } = editor
+  const sel = state.selection
+  const out = []
+  let tablePos = null
+  let table = null
+  if (sel instanceof CellSelection) {
+    sel.forEachCell((node, pos) => out.push({ node, pos }))
+  } else {
+    const $p = sel.$from
+    for (let d = $p.depth; d > 0; d--) {
+      const n = $p.node(d)
+      if (n.type.name === 'tableCell' || n.type.name === 'tableHeader') {
+        out.push({ node: n, pos: $p.before(d) })
+        break
+      }
+    }
+  }
+  if (!out.length) return null
+  const $c = state.doc.resolve(out[0].pos)
+  for (let d = $c.depth; d >= 0; d--) {
+    if ($c.node(d).type.name === 'table') { table = $c.node(d); tablePos = d > 0 ? $c.before(d) : 0; break }
+  }
+  if (!table) return null
+  const map = TableMap.get(table)
+  for (const c of out) c.rect = map.findCell(c.pos - tablePos - 1)
+  return out
+}
+function setCells(fn) {
+  const cells = selectedCells()
+  if (!cells) return toast('Đặt con trỏ vào bảng (hoặc kéo chuột chọn nhiều ô) trước.')
+  const box = {
+    top: Math.min(...cells.map((c) => c.rect.top)), bottom: Math.max(...cells.map((c) => c.rect.bottom)),
+    left: Math.min(...cells.map((c) => c.rect.left)), right: Math.max(...cells.map((c) => c.rect.right)),
+  }
+  const tr = editor.state.tr
+  for (const c of cells) tr.setNodeMarkup(c.pos, undefined, { ...c.node.attrs, ...fn(c, box) })
+  editor.view.dispatch(tr)
+  editor.commands.focus()
+}
+let currentCellBg = '#fff2cc'
+let currentBc = '#000000'
+buildPalette($('#cellBgPop'), [['#fff2cc', 'Vàng nhạt'], ['#e2efda', 'Xanh lá nhạt'], ['#ddebf7', 'Xanh nhạt'], ['#fce4d6', 'Cam nhạt'], ['#e4dfec', 'Tím nhạt'], ['#d9d9d9', 'Xám nhạt'], ['#ffff00', 'Vàng'],
+  ['#92d050', 'Xanh lá'], ['#9bc2e6', 'Xanh da trời'], ['#f4b183', 'Cam'], ['#ff0000', 'Đỏ'], ['#0070c0', 'Xanh dương'], ['#7f7f7f', 'Xám'], ['#000000', 'Đen']], (c) => {
+  if (c) { currentCellBg = c; $('#cellBgBar').style.background = c }
+  setCells(() => ({ bg: c || null }))
+}, 'Không tô màu')
+buildPalette($('#borderColorPop'), COLORS, (c) => {
+  currentBc = c || '#000000'
+  $('#bcBar').style.background = currentBc
+  setCells(() => ({ bc: c && c !== '#000000' ? c : null }))
+}, 'Tự động (đen)')
+$('#cellBgBar').style.background = currentCellBg
+$('#bcBar').style.background = currentBc
+$('#borderPop').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bd]')
+  if (!b) return
+  closePops()
+  const kind = b.dataset.bd
+  setCells((c, box) => {
+    const edge = { t: c.rect.top === box.top, b: c.rect.bottom === box.bottom, l: c.rect.left === box.left, r: c.rect.right === box.right }
+    const cur = c.node.attrs.bd == null ? 'tblr' : c.node.attrs.bd
+    let sides
+    if (kind === 'all') sides = 'tblr'
+    else if (kind === 'none') sides = ''
+    else if (kind === 'outer') sides = 'tblr'.split('').filter((k) => edge[k]).join('')
+    else sides = 'tblr'.split('').filter((k) => !edge[k]).join('') // viền trong
+    // viền ngoài / viền trong: giữ các cạnh còn lại như cũ khi chỉ chọn một phần bảng
+    if (kind === 'outer') sides = [...new Set((cur.split('').filter((k) => !edge[k]).join('') + sides).split(''))].filter((k) => edge[k] || cur.includes(k)).join('')
+    return { bd: sides === 'tblr' ? null : sides, bc: kind === 'none' ? c.node.attrs.bc : (currentBc !== '#000000' ? currentBc : c.node.attrs.bc) }
+  })
+})
+
+// ---------------- Chổi định dạng (Format Painter) ----------------
+const PARA_KEYS = ['textAlign', 'lineHeight', 'indentLeft', 'indentFirst', 'spaceBefore', 'spaceAfter']
+let painter = null
+function startPainter(sticky = false) {
+  const { state } = editor
+  const sel = state.selection
+  let marks
+  if (!sel.empty) {
+    let first = null
+    state.doc.nodesBetween(sel.from, sel.to, (n) => { if (!first && n.isText) first = n })
+    marks = first ? first.marks : sel.$from.marks()
+  } else marks = state.storedMarks || sel.$from.marks()
+  const block = sel.$from.parent
+  painter = {
+    marks: marks.map((m) => ({ type: m.type.name, attrs: m.attrs })),
+    para: Object.fromEntries(PARA_KEYS.map((k) => [k, block.attrs[k] ?? null])),
+    block: block.type.name === 'heading' ? { heading: block.attrs.level } : { heading: null },
+    sticky,
+  }
+  document.body.classList.add('painting')
+  $('#painterBtn').classList.add('on')
+  toast(sticky ? 'Chổi định dạng (dùng nhiều lần): quét chữ cần áp. Bấm Esc để thôi.' : 'Chổi định dạng: quét (bôi đen) chữ cần áp định dạng.')
+}
+function stopPainter() {
+  painter = null
+  document.body.classList.remove('painting')
+  $('#painterBtn').classList.remove('on')
+}
+function applyPainter(ed) {
+  if (!painter) return
+  const { state } = ed
+  let { from, to, empty } = state.selection
+  if (empty) {
+    // giống Word: bấm vào giữa một từ thì áp cho cả từ đó
+    const $p = state.selection.$from
+    const text = $p.parent.textContent
+    let a = $p.parentOffset
+    let b = a
+    while (a > 0 && /[\p{L}\p{N}]/u.test(text[a - 1])) a--
+    while (b < text.length && /[\p{L}\p{N}]/u.test(text[b])) b++
+    if (a === b) return
+    from = $p.start() + a
+    to = $p.start() + b
+  }
+  let ch = ed.chain().setTextSelection({ from, to }).unsetAllMarks()
+  for (const m of painter.marks) ch = ch.setMark(m.type, m.attrs)
+  if (painter.block.heading) ch = ch.setHeading({ level: painter.block.heading })
+  ch = ch.setParagraphFormat(Object.fromEntries(Object.entries(painter.para).filter(([k]) => k !== 'textAlign')))
+  ch = painter.para.textAlign ? ch.setTextAlign(painter.para.textAlign) : ch.unsetTextAlign()
+  ch.run()
+  if (!painter.sticky) stopPainter()
+}
+let painterClick = null
+$('#painterBtn').addEventListener('dblclick', () => { clearTimeout(painterClick); stopPainter(); startPainter(true) })
+document.addEventListener('mouseup', (e) => {
+  if (!painter || !e.target.closest('.tiptap')) return
+  const ed = [body, header, footer].find((x) => x?.view.dom.contains(e.target))
+  if (ed) setTimeout(() => applyPainter(ed), 0)
+})
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && painter) stopPainter() }, true)
+
+// ---------------- Menu chuột phải ----------------
+function showMenu(x, y, items) {
+  const m = $('#ctxMenu')
+  m.innerHTML = ''
+  for (const it of items) {
+    if (it === '-') { m.insertAdjacentHTML('beforeend', '<hr>'); continue }
+    const [label, fn, disabled] = it
+    const b = document.createElement('button')
+    b.innerHTML = `<b>${label}</b>`
+    b.disabled = !!disabled
+    b.onmousedown = (ev) => ev.preventDefault()
+    b.onclick = () => { closePops(); fn() }
+    m.appendChild(b)
+  }
+  closePops()
+  m.classList.add('open')
+  const w = m.offsetWidth
+  const h = m.offsetHeight
+  m.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`
+  m.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`
+}
+document.addEventListener('contextmenu', (e) => {
+  const dom = e.target.closest('.tiptap')
+  if (!dom) return
+  const ed = [body, header, footer].find((x) => x?.view.dom === dom)
+  if (!ed || !ed.isEditable) return
+  e.preventDefault()
+  if (ed !== editor) setActive(ed)
+  // bấm ra ngoài vùng đang bôi đen: đặt con trỏ vào chỗ bấm (giống Word)
+  const hit = ed.view.posAtCoords({ left: e.clientX, top: e.clientY })
+  const sel = ed.state.selection
+  const onImage = e.target.closest('[data-node="image"], img')
+  if (hit && !onImage && (sel.empty || hit.pos < sel.from || hit.pos > sel.to) && !(sel instanceof CellSelection)) ed.commands.setTextSelection(hit.pos)
+  if (onImage && hit) {
+    const p = hit.inside >= 0 ? hit.inside : hit.pos
+    if (ed.state.doc.nodeAt(p)?.type.name === 'image') ed.commands.setNodeSelection(p)
+  }
+  const hasSel = !ed.state.selection.empty
+  const items = [
+    ['✂ Cắt', () => clip('cut'), !hasSel],
+    ['⧉ Sao chép', () => clip('copy'), !hasSel],
+    ['📋 Dán', pasteFromButton],
+    '-',
+  ]
+  if (selectedImage()) {
+    items.push(['▣ Ảnh: cùng dòng với chữ', () => updateImage({ wrap: 'inline' })], ['◧ Ảnh: chữ bao quanh', () => updateImage({ wrap: 'left' })],
+      ['⬒ Ảnh: trên và dưới', () => updateImage({ wrap: 'topBottom' })], ['▤ Ảnh: sau chữ', () => updateImage({ wrap: 'behind' })], ['▧ Ảnh: trước chữ', () => updateImage({ wrap: 'front' })], '-')
+  } else if (ed.isActive('table')) {
+    const t = (cmd) => () => editor.chain().focus()[cmd]().run()
+    items.push(['Chèn hàng phía trên', t('addRowBefore')], ['Chèn hàng phía dưới', t('addRowAfter')], ['Chèn cột bên trái', t('addColumnBefore')], ['Chèn cột bên phải', t('addColumnAfter')], '-',
+      ['Xoá hàng', t('deleteRow')], ['Xoá cột', t('deleteColumn')], ['Gộp ô', t('mergeCells'), !(ed.state.selection instanceof CellSelection)], ['Tách ô', t('splitCell')], '-',
+      ['Tô màu ô…', () => { showTab('table'); setTimeout(() => $('[data-pop="cellBgPop"]').click()) }], ['Đường viền…', () => { showTab('table'); setTimeout(() => $('[data-pop="borderPop"]').click()) }], '-')
+  }
+  items.push(['🖌 Chổi định dạng', () => startPainter()])
+  if (+$('#level').value >= 6) items.push(['¶ Đoạn văn…', openParaDialog])
+  items.push(['• Dấu đầu dòng', ACTIONS.bullet], ['1. Đánh số', ACTIONS.ordered])
+  showMenu(e.clientX, e.clientY, items)
+})
+
 // ---------------- Popover ----------------
 function closePops() { $$('.pop.open').forEach((p) => p.classList.remove('open')) }
 document.addEventListener('click', (e) => {
@@ -256,6 +452,7 @@ const ACTIONS = {
   cut: () => clip('cut'),
   copy: () => clip('copy'),
   paste: pasteFromButton,
+  painter: () => { if (painter) return stopPainter(); painterClick = setTimeout(() => startPainter(false), 0) },
   grow: () => stepSize(1),
   shrink: () => stepSize(-1),
   color: () => editor.chain().focus().setColor(currentColor).run(),

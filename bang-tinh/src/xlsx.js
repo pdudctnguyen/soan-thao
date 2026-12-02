@@ -18,6 +18,11 @@ export async function exportXlsx(wb, engine, { chartImage } = {}) {
       pageSetup: { orientation: wb.page.orientation, paperSize: { A4: 9, A5: 11, Letter: 1 }[wb.page.size] || 9, fitToPage: wb.page.fit !== false, fitToWidth: 1, fitToHeight: 0, showGridLines: !!wb.page.grid },
     })
     for (let c = 0; c < COLS; c++) if (sh.colW[c]) ws.getColumn(c + 1).width = pxToChars(sh.colW[c])
+    for (const c of sh.hide?.cols || []) ws.getColumn(c + 1).hidden = true
+    for (const [r, h] of Object.entries(sh.rowH || {})) ws.getRow(+r + 1).height = Math.round(h * 0.75 * 10) / 10
+    for (const r of sh.hide?.rows || []) ws.getRow(r + 1).hidden = true
+    const fz = sh.freeze
+    ws.views = [{ state: fz && (fz.r || fz.c) ? 'frozen' : 'normal', xSplit: fz?.c || 0, ySplit: fz?.r || 0, showGridLines: !sh.noGrid }]
     for (const [k, cell] of Object.entries(sh.cells)) {
       const [r, c] = k.split(',').map(Number)
       const xc = ws.getCell(r + 1, c + 1)
@@ -81,9 +86,18 @@ export async function importXlsx(arrayBuffer) {
   await book.xlsx.load(arrayBuffer)
   const out = { sheets: [], active: 0, page: { orientation: 'portrait', size: 'A4', grid: false, fit: true } }
   book.eachSheet((ws) => {
-    const sh = { name: ws.name.slice(0, 31), cells: {}, colW: {}, merges: [], filter: null, charts: [], dv: [] }
+    const sh = { name: ws.name.slice(0, 31), cells: {}, colW: {}, rowH: {}, hide: { rows: [], cols: [] }, freeze: null, merges: [], filter: null, charts: [], dv: [] }
     if (ws.pageSetup?.orientation && !out.sheets.length) out.page.orientation = ws.pageSetup.orientation
     ws.columns?.forEach((col, i) => { if (col.width && i < COLS) sh.colW[i] = charsToPx(col.width) })
+    ws.columns?.forEach((col, i) => { if (col.hidden && i < COLS) sh.hide.cols.push(i) })
+    ws.eachRow({ includeEmpty: true }, (row, rn) => {
+      if (rn > ROWS) return
+      if (row.height) sh.rowH[rn - 1] = Math.round(row.height / 0.75)
+      if (row.hidden) sh.hide.rows.push(rn - 1)
+    })
+    const v0 = ws.views?.[0]
+    if (v0?.state === 'frozen' && (v0.xSplit || v0.ySplit)) sh.freeze = { r: Math.min(v0.ySplit || 0, ROWS - 1), c: Math.min(v0.xSplit || 0, COLS - 1) }
+    if (v0 && v0.showGridLines === false) sh.noGrid = true
     ws.eachRow({ includeEmpty: false }, (row, rn) => {
       if (rn > ROWS) return
       row.eachCell({ includeEmpty: false }, (xc, cn) => {

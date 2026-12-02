@@ -72,6 +72,7 @@
           <div class="col">
             <button data-act="cut" title="Cắt (Ctrl+X)">✂ Cắt</button>
             <button data-act="copy" title="Sao chép (Ctrl+C)">⧉ Sao chép</button>
+            <button data-act="painter" id="painterBtn" title="Chổi định dạng: bấm một lần để dùng một lần, nháy đúp để dùng nhiều lần (Esc để thôi)">🖌 Chổi định dạng</button>
           </div>
         </div>
         <div class="label">Bộ nhớ tạm</div>
@@ -218,6 +219,14 @@
         </div>
         <div class="label">Gộp</div>
       </div>
+      <div class="group">
+        <div class="row">
+          <button class="big" data-pop="cellBgPop" title="Tô màu nền các ô đang chọn"><i class="ic"><span class="a-color">▦<span class="bar" id="cellBgBar"></span></span></i>Tô màu ô ▾</button>
+          <button class="big" data-pop="borderPop" title="Đường viền cho các ô đang chọn"><i class="ic">⊞</i>Đường viền ▾</button>
+          <button class="big" data-pop="borderColorPop" title="Màu đường viền"><i class="ic"><span class="a-color">▢<span class="bar" id="bcBar"></span></span></i>Màu viền ▾</button>
+        </div>
+        <div class="label">Kiểu bảng (kéo chuột để chọn nhiều ô)</div>
+      </div>
     </div>
     <!-- ẢNH (hiện khi chọn một ảnh) -->
     <div class="panel" data-panel="image">
@@ -310,6 +319,15 @@
     </div>
   </div>
   <div class="pop" id="symbolPop"></div>
+  <div class="pop" id="cellBgPop"></div>
+  <div class="pop" id="borderColorPop"></div>
+  <div class="pop list" id="borderPop">
+    <button data-bd="all"><b>⊞ Tất cả đường viền</b></button>
+    <button data-bd="outer"><b>▢ Viền ngoài</b></button>
+    <button data-bd="inner"><b>╋ Viền trong</b></button>
+    <button data-bd="none"><b>⬚ Không viền</b></button>
+  </div>
+  <div class="pop list" id="ctxMenu"></div>
   <div class="pop list" id="marginPop">
     <button data-margin="2,2,3,2"><b>Chuẩn văn bản VN</b><small>Trên 2 · Dưới 2 · Trái 3 · Phải 2 cm</small></button>
     <button data-margin="2.54,2.54,2.54,2.54"><b>Bình thường</b><small>2,54 cm mỗi bên</small></button>

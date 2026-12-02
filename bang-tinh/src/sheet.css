@@ -25,7 +25,7 @@ body.sheet-app { --accent: #217346; --accent-soft: #dff0e5; }
 .sheet-grid th.hl { background: #d3e6da; color: var(--accent); font-weight: 600; }
 .sheet-grid th.ch { position: sticky; cursor: default; }
 .col-resize { position: absolute; right: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 5; }
-.sheet-grid td { height: 22px; padding: 0 3px; border: 1px solid #e2e2e2; white-space: nowrap; overflow: hidden; vertical-align: bottom; line-height: 1.25; position: relative; }
+.sheet-grid td { height: var(--rh, 22px); padding: 0 3px; border: 1px solid #e2e2e2; white-space: nowrap; overflow: hidden; vertical-align: bottom; line-height: 1.25; position: relative; }
 .sheet-grid td.spill { overflow: visible; }
 .sheet-grid td.err { color: #c00000; }
 .sheet-grid td.sel-in { background-color: rgba(33,115,70,.12) !important; }
@@ -110,3 +110,17 @@ body.sheet-app { --accent: #217346; --accent-soft: #dff0e5; }
 }
 .sheet-app .group { padding: 0 6px; }
 .sheet-app .ribbon button.big { min-width: 54px; padding: 4px 5px; }
+
+/* chiều cao hàng, ẩn cột, cố định, chổi định dạng */
+.row-resize { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; cursor: row-resize; z-index: 5; }
+.sheet-grid col.hcol { width: 0 !important; }
+.sheet-grid td.hcol, .sheet-grid th.hcol { padding: 0 !important; border-left: 0 !important; border-right: 0 !important; font-size: 0 !important; overflow: hidden; }
+.sheet-grid th.hcol .col-resize { display: none; }
+.sheet-grid th.ch.hid-after { box-shadow: inset -2px 0 0 #7f9f8a; }
+.sheet-grid th.rh.hid-after { box-shadow: inset 0 -2px 0 #7f9f8a; }
+.sheet-grid.no-grid td { border-color: transparent; }
+.sheet-app.no-heads .sheet-grid th { color: transparent !important; background: #fff !important; border-color: #fff !important; box-shadow: none !important; }
+.split-tall { display: inline-flex; align-items: stretch; }
+.ribbon .split-tall .caret { height: 62px !important; }
+body.painting .sheet-grid td { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M2 8h7v7H2z' fill='white' stroke='black'/%3E%3Cpath d='M11 3h9v5h-9z' fill='%23f6c343' stroke='black'/%3E%3Cpath d='M15 8v5h2V8' fill='%23999' stroke='black'/%3E%3C/svg%3E") 5 11, cell !important; }
+#findbar select { padding: 2px 4px; }

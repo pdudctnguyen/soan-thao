@@ -314,3 +314,10 @@ dialog.welcome h3 { font-size: 20px; }
 .lock-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(1px); }
 .lock-card { background: #fff; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.2); padding: 26px 34px; text-align: center; font-size: 17px; max-width: 420px; line-height: 1.5; }
 .lock-icon { font-size: 40px; margin-bottom: 8px; }
+
+/* chổi định dạng, menu chuột phải */
+body.painting .tiptap, body.painting .tiptap * { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M3 2v18M1 2h4M1 20h4' stroke='black' stroke-width='1.5' fill='none'/%3E%3Cpath d='M9 4h10v5H9z' fill='%23f6c343' stroke='black'/%3E%3Cpath d='M13 9v4h2v-4' fill='%23999' stroke='black'/%3E%3C/svg%3E") 3 11, text !important; }
+.pop.list hr { border: 0; border-top: 1px solid #eee; margin: 3px 0; }
+.pop.list button:disabled { opacity: .4; cursor: default; background: none; }
+#ctxMenu { min-width: 220px; }
+#ctxMenu button { padding: 5px 10px; }

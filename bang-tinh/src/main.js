@@ -33,7 +33,7 @@ const storage = {
 }
 
 // ================= Mô hình dữ liệu =================
-const newSheet = (name) => ({ name, cells: {}, colW: {}, merges: [], filter: null, charts: [], dv: [] })
+const newSheet = (name) => ({ name, cells: {}, colW: {}, rowH: {}, hide: { rows: [], cols: [] }, freeze: null, merges: [], filter: null, charts: [], dv: [] })
 const newBook = () => ({ sheets: [newSheet('Trang tính 1')], active: 0, page: { orientation: 'portrait', size: 'A4', grid: false, fit: true } })
 let wb = newBook()
 let currentLesson = null
@@ -126,6 +126,7 @@ function move(dr, dc, extend) {
   c += dc
   // bỏ qua hàng đang bị ẩn do lọc
   while (dr && hiddenRows.has(r) && r > 0 && r < ROWS - 1) r += dr
+  while (dc && hiddenCols.has(c) && c > 0 && c < COLS - 1) c += dc
   select(r, c)
 }
 
@@ -143,7 +144,7 @@ function buildGrid() {
   const head = `<thead><tr><th class="corner" id="corner"></th>${Array.from({ length: COLS }, (_, c) => `<th class="ch" data-c="${c}">${colName(c)}<span class="col-resize" data-c="${c}"></span></th>`).join('')}</tr></thead>`
   let body = '<tbody>'
   for (let r = 0; r < ROWS; r++) {
-    body += `<tr><th class="rh" data-r="${r}">${r + 1}</th>`
+    body += `<tr><th class="rh" data-r="${r}">${r + 1}<span class="row-resize" data-r="${r}"></span></th>`
     for (let c = 0; c < COLS; c++) body += `<td data-r="${r}" data-c="${c}"></td>`
     body += '</tr>'
   }
@@ -157,8 +158,10 @@ function buildGrid() {
   rowHeads = $$('tbody th.rh', gridEl)
 }
 
+let hiddenCols = new Set()
 function computeHidden(sh) {
-  hiddenRows = new Set()
+  hiddenRows = new Set(sh.hide?.rows || [])
+  hiddenCols = new Set(sh.hide?.cols || [])
   const f = sh.filter
   if (!f) return
   for (let r = f.r1 + 1; r <= f.r2; r++) {
@@ -201,8 +204,10 @@ function render() {
   const cols = $$('col', gridEl)
   let total = 46
   for (let c = 0; c < COLS; c++) {
-    const w = sh.colW[c] || DEFAULT_W
+    const hid = hiddenCols.has(c)
+    const w = hid ? 0 : sh.colW[c] || DEFAULT_W
     cols[c + 1].style.width = `${w}px`
+    cols[c + 1].classList.toggle('hcol', hid)
     total += w
   }
   gridEl.style.width = `${total}px` // table-layout: fixed cần độ rộng cụ thể
@@ -212,7 +217,10 @@ function render() {
     for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) covered.set(key(r, c), r === m.r1 && c === m.c1 ? m : 'hidden')
   }
   for (let r = 0; r < ROWS; r++) {
-    tds[r][0].parentElement.style.display = hiddenRows.has(r) ? 'none' : ''
+    const tr = tds[r][0].parentElement
+    tr.style.display = hiddenRows.has(r) ? 'none' : ''
+    if (sh.rowH[r]) tr.style.setProperty('--rh', `${sh.rowH[r]}px`)
+    else tr.style.removeProperty('--rh')
     for (let c = 0; c < COLS; c++) {
       const td = tds[r][c]
       const cell = sh.cells[key(r, c)]
@@ -255,6 +263,10 @@ function render() {
       td.classList.toggle('spill', left && nextEmpty)
     }
   }
+  renderHiddenCols()
+  renderFreeze(sh)
+  gridEl.classList.toggle('no-grid', !!sh.noGrid)
+  $('#showGrid').checked = !sh.noGrid
   renderFilterButtons(sh)
   renderSheetTabs()
   renderChartsNow()
@@ -289,8 +301,12 @@ function rangeBox(rg) {
   while (hiddenRows.has(r1) && r1 < rg.r2) r1++
   let r2 = rg.r2
   while (hiddenRows.has(r2) && r2 > r1) r2--
-  const a = cellBox(r1, rg.c1)
-  const b = cellBox(r2, rg.c2)
+  let c1 = rg.c1
+  while (hiddenCols.has(c1) && c1 < rg.c2) c1++
+  let c2 = rg.c2
+  while (hiddenCols.has(c2) && c2 > c1) c2--
+  const a = cellBox(r1, c1)
+  const b = cellBox(r2, c2)
   return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y }
 }
 function placeBox(el, b) {
@@ -566,7 +582,7 @@ input.addEventListener('keydown', (e) => {
     const map = {
       z: undo, y: redo, b: () => toggleStyle('b'), i: () => toggleStyle('i'), u: () => toggleStyle('u'),
       a: () => { sel = { r: 0, c: 0, r2: ROWS - 1, c2: COLS - 1 }; updateSelection() },
-      s: saveXlsx, o: () => $('#openInput').click(), p: printSheet, f: () => toast('Dùng tab Dữ liệu → Lọc để tìm theo giá trị.'),
+      s: saveXlsx, o: () => $('#openInput').click(), p: printSheet, f: () => openFind(false), h: () => openFind(true),
       '`': () => ACTIONS.showFormulas(),
     }
     if (map[lk]) { e.preventDefault(); map[lk]() }
@@ -690,7 +706,8 @@ wrap.addEventListener('mousedown', (e) => {
   const td = e.target.closest('td')
   const th = e.target.closest('th')
   if (e.target.closest('.flt-btn')) return openFilterPop(+e.target.closest('.flt-btn').dataset.c, e.target.closest('.flt-btn'))
-  if (e.target.closest('.chart-box') || e.target.closest('#fillHandle') || e.target.closest('.col-resize') || e.target === input || e.target.closest('#dvArrow')) return
+  if (e.target.closest('.chart-box') || e.target.closest('#fillHandle') || e.target.closest('.col-resize') || e.target.closest('.row-resize') || e.target === input || e.target.closest('#dvArrow')) return
+  if (painter && td) painter.armed = true
   if (td) {
     const r = +td.dataset.r
     const c = +td.dataset.c
@@ -746,6 +763,7 @@ wrap.addEventListener('mousemove', (e) => {
 })
 window.addEventListener('mouseup', () => {
   dragSel = false
+  if (painter?.armed) applyPainter()
   if (dragPoint) {
     dragPoint = false
     input.focus()
@@ -755,7 +773,10 @@ wrap.addEventListener('dblclick', (e) => {
   const td = e.target.closest('td')
   if (td && !e.target.closest('.flt-btn')) startEdit('edit')
 })
-wrap.addEventListener('scroll', () => { closePops() })
+wrap.addEventListener('scroll', () => {
+  closePops()
+  if (sheet().freeze) updateSelection() // khung chọn bám theo vùng cố định
+})
 
 // ---- kéo đổi độ rộng cột; nháy đúp để vừa chữ ----
 let resizing = null
@@ -800,6 +821,324 @@ function autofit(c) {
   scheduleSave()
   render()
 }
+
+// ================= Chiều cao hàng =================
+let rowResizing = null
+wrap.addEventListener('mousedown', (e) => {
+  const h = e.target.closest('.row-resize')
+  if (!h) return
+  e.preventDefault()
+  e.stopPropagation()
+  const r = +h.dataset.r
+  rowResizing = { r, y: e.clientY, h: tds[r][0].parentElement.offsetHeight, snap: false }
+}, true)
+window.addEventListener('mousemove', (e) => {
+  if (!rowResizing) return
+  if (!rowResizing.snap) { snapshot(); rowResizing.snap = true }
+  const nh = Math.max(8, Math.round(rowResizing.h + (e.clientY - rowResizing.y) / zoom()))
+  sheet().rowH[rowResizing.r] = nh
+  tds[rowResizing.r][0].parentElement.style.setProperty('--rh', `${nh}px`)
+  updateSelection()
+})
+window.addEventListener('mouseup', () => {
+  if (rowResizing?.snap) { scheduleSave(); render() }
+  rowResizing = null
+})
+wrap.addEventListener('dblclick', (e) => {
+  const h = e.target.closest('.row-resize')
+  if (!h) return
+  e.stopPropagation()
+  snapshot()
+  const rg = selRange()
+  const r = +h.dataset.r
+  // nháy đúp: tự vừa chiều cao (cho cả các hàng đang chọn nếu bấm trong vùng chọn)
+  const rows = r >= rg.r1 && r <= rg.r2 && rg.c1 === 0 && rg.c2 === COLS - 1 ? Array.from({ length: rg.r2 - rg.r1 + 1 }, (_, i) => rg.r1 + i) : [r]
+  for (const x of rows) delete sheet().rowH[x]
+  scheduleSave()
+  render()
+}, true)
+
+// ================= Ẩn / hiện hàng, cột =================
+function selRows() { const rg = selRange(); return Array.from({ length: rg.r2 - rg.r1 + 1 }, (_, i) => rg.r1 + i) }
+function selCols() { const rg = selRange(); return Array.from({ length: rg.c2 - rg.c1 + 1 }, (_, i) => rg.c1 + i) }
+function hideAxis(axis) {
+  const sh = sheet()
+  const list = axis === 'rows' ? selRows() : selCols()
+  if (list.length >= (axis === 'rows' ? ROWS : COLS)) return toast('Không thể ẩn tất cả.')
+  snapshot()
+  sh.hide[axis] = [...new Set([...sh.hide[axis], ...list])]
+  scheduleSave()
+  render()
+  if (axis === 'rows') move(1, 0)
+  else move(0, 1)
+}
+function unhideAxis(axis) {
+  const sh = sheet()
+  const rg = selRange()
+  const [a, b] = axis === 'rows' ? [rg.r1, rg.r2] : [rg.c1, rg.c2]
+  const whole = axis === 'rows' ? rg.c1 === 0 && rg.c2 === COLS - 1 && rg.r1 === 0 && rg.r2 === ROWS - 1 : rg.r1 === 0 && rg.r2 === ROWS - 1 && rg.c1 === 0 && rg.c2 === COLS - 1
+  // giống Excel: chọn các hàng/cột hai bên chỗ bị ẩn rồi bỏ ẩn; nếu chỉ chọn 1 hàng/cột thì bỏ ẩn các hàng/cột kề bên
+  let lo = a
+  let hi = b
+  if (a === b) { lo = a - 1; hi = a + 1 }
+  const keep = sh.hide[axis].filter((x) => !(whole || (x >= lo && x <= hi)))
+  if (keep.length === sh.hide[axis].length) return toast(axis === 'rows' ? 'Không có hàng bị ẩn trong vùng chọn. Hãy chọn các hàng hai bên hàng bị ẩn.' : 'Không có cột bị ẩn trong vùng chọn. Hãy chọn các cột hai bên cột bị ẩn.')
+  snapshot()
+  sh.hide[axis] = keep
+  scheduleSave()
+  render()
+}
+function renderHiddenCols() {
+  for (let c = 0; c < COLS; c++) {
+    const h = hiddenCols.has(c)
+    if (h || ths[c].classList.contains('hcol')) {
+      ths[c].classList.toggle('hcol', h)
+      for (let r = 0; r < ROWS; r++) tds[r][c].classList.toggle('hcol', h)
+    }
+    ths[c].classList.toggle('hid-after', !h && c + 1 < COLS && hiddenCols.has(c + 1))
+  }
+  for (let r = 0; r < ROWS; r++) rowHeads[r].classList.toggle('hid-after', !hiddenRows.has(r) && r + 1 < ROWS && hiddenRows.has(r + 1) && sheet().hide.rows.includes(r + 1))
+}
+function rowHeightDialog() {
+  const d = $('#rowHeightDialog')
+  const f = $('form', d)
+  f.h.value = sheet().rowH[sel.r] || 22
+  d.showModal()
+  d.onclose = () => {
+    if (d.returnValue !== 'ok') return input.focus()
+    snapshot()
+    const h = Math.max(8, Math.min(400, +f.h.value || 22))
+    for (const r of selRows()) { if (h === 22) delete sheet().rowH[r]; else sheet().rowH[r] = h }
+    scheduleSave()
+    render()
+    input.focus()
+  }
+}
+$('#formatPop').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fmt]')
+  if (!b) return
+  closePops()
+  const k = b.dataset.fmt
+  if (editing && !commitEdit()) return
+  if (k === 'rowHeight') return rowHeightDialog()
+  if (k === 'colWidth') return ACTIONS.colWidth()
+  if (k === 'autoRow') { snapshot(); for (const r of selRows()) delete sheet().rowH[r]; scheduleSave(); return render() }
+  if (k === 'autoCol') return selCols().forEach((c) => autofit(c))
+  if (k === 'hideRows') return hideAxis('rows')
+  if (k === 'hideCols') return hideAxis('cols')
+  if (k === 'unhideRows') return unhideAxis('rows')
+  if (k === 'unhideCols') return unhideAxis('cols')
+})
+
+// ================= Cố định hàng / cột (Freeze Panes) =================
+let lastFreeze = ''
+function renderFreeze(sh) {
+  const fz = sh.freeze
+  const fr = fz?.r || 0
+  const fc = fz?.c || 0
+  const sig = `${wb.active}:${fr},${fc}`
+  if (sig !== lastFreeze) {
+    // đổi vùng cố định: xoá kiểu dính cũ
+    if (lastFreeze) {
+      for (const th of [...ths, ...rowHeads]) { th.style.top = ''; th.style.left = ''; th.style.zIndex = ''; th.style.boxShadow = '' }
+      for (const row of tds) for (const td of row) if (td.style.position === 'sticky') { td.dataset.k = '~'; td.style.position = ''; td.style.top = ''; td.style.left = ''; td.style.zIndex = ''; td.style.boxShadow = '' }
+    }
+    lastFreeze = fr || fc ? sig : ''
+  }
+  $('#freezeBtn').classList.toggle('on', !!(fr || fc))
+  if (!fr && !fc) return
+  const headH = gridEl.tHead.offsetHeight - 1 // chồng 1px lên hàng tiêu đề cột để không hở khe
+  const tops = []
+  let y = headH
+  for (let r = 0; r < fr; r++) { tops[r] = y; y += hiddenRows.has(r) ? 0 : tds[r][0].parentElement.offsetHeight }
+  const lefts = []
+  let x = rowHeads[0].offsetWidth - 1
+  for (let c = 0; c < fc; c++) { lefts[c] = x; x += hiddenCols.has(c) ? 0 : sh.colW[c] || DEFAULT_W }
+  const line = '#8a8a8a'
+  const stick = (el, r, c) => {
+    el.style.position = 'sticky'
+    if (r < fr) el.style.top = `${tops[r]}px`
+    if (c < fc) el.style.left = `${lefts[c]}px`
+    el.style.zIndex = r < fr && c < fc ? '3' : '2'
+    if (!el.style.backgroundColor && !el.style.background) el.style.backgroundColor = '#fff'
+    const sh1 = []
+    if (r === fr - 1) sh1.push(`inset 0 -2px 0 ${line}`)
+    if (c === fc - 1) sh1.push(`inset -2px 0 0 ${line}`)
+    el.style.boxShadow = sh1.join(', ')
+  }
+  for (let r = 0; r < fr; r++) for (let c = 0; c < COLS; c++) stick(tds[r][c], r, c)
+  for (let r = fr; r < ROWS; r++) for (let c = 0; c < fc; c++) stick(tds[r][c], r, c)
+  for (let r = 0; r < fr; r++) { rowHeads[r].style.top = `${tops[r]}px`; rowHeads[r].style.zIndex = '4'; rowHeads[r].style.boxShadow = r === fr - 1 ? `inset 0 -2px 0 ${line}` : '' }
+  for (let c = 0; c < fc; c++) { ths[c].style.left = `${lefts[c]}px`; ths[c].style.zIndex = '5'; ths[c].style.boxShadow = c === fc - 1 ? `inset -2px 0 0 ${line}` : '' }
+}
+function setFreeze(kind) {
+  const sh = sheet()
+  if (editing && !commitEdit()) return
+  snapshot()
+  if (kind === 'none') sh.freeze = null
+  else if (kind === 'row') sh.freeze = { r: 1, c: 0 }
+  else if (kind === 'col') sh.freeze = { r: 0, c: 1 }
+  else {
+    if (!sel.r && !sel.c) return toast('Chọn ô ngay dưới hàng và bên phải cột cần cố định (ví dụ B2), rồi bấm lại.')
+    sh.freeze = { r: sel.r, c: sel.c }
+  }
+  wrap.scrollTop = 0
+  wrap.scrollLeft = 0
+  scheduleSave()
+  render()
+  input.focus()
+}
+$('#freezePop').addEventListener('click', (e) => { const b = e.target.closest('[data-freeze]'); if (b) { closePops(); setFreeze(b.dataset.freeze) } })
+$('#showGrid').addEventListener('change', (e) => { sheet().noGrid = !e.target.checked; scheduleSave(); render(); input.focus() })
+$('#showHeads').addEventListener('change', (e) => { document.body.classList.toggle('no-heads', !e.target.checked); input.focus() })
+
+// ================= Chổi định dạng =================
+let painter = null
+let painterClick = null
+function startPainter(sticky) {
+  if (editing && !commitEdit()) return
+  const rg = selRange()
+  const sh = sheet()
+  const styles = []
+  for (let r = rg.r1; r <= rg.r2 && r - rg.r1 < 50; r++) {
+    const row = []
+    for (let c = rg.c1; c <= rg.c2 && c - rg.c1 < 30; c++) row.push(structuredClone(getCell(sh, r, c)?.s || null))
+    styles.push(row)
+  }
+  painter = { styles, sticky, armed: false }
+  document.body.classList.add('painting')
+  $('#painterBtn').classList.add('on')
+  toast(sticky ? 'Chổi định dạng (nhiều lần): kéo chọn các ô cần áp. Bấm Esc để thôi.' : 'Chổi định dạng: kéo chọn các ô cần áp định dạng.')
+}
+function stopPainter() {
+  painter = null
+  document.body.classList.remove('painting')
+  $('#painterBtn').classList.remove('on')
+}
+function applyPainter() {
+  const p = painter
+  p.armed = false
+  const rg = selRange()
+  const sh = sheet()
+  const h = p.styles.length
+  const w = p.styles[0].length
+  // vùng chọn chỉ 1 ô: áp đúng kích thước vùng mẫu (giống Excel)
+  const r2 = rg.r1 === rg.r2 && rg.c1 === rg.c2 ? Math.min(ROWS - 1, rg.r1 + h - 1) : rg.r2
+  const c2 = rg.r1 === rg.r2 && rg.c1 === rg.c2 ? Math.min(COLS - 1, rg.c1 + w - 1) : rg.c2
+  snapshot()
+  for (let r = rg.r1; r <= r2; r++) for (let c = rg.c1; c <= c2; c++) setCell(sh, r, c, { s: structuredClone(p.styles[(r - rg.r1) % h][(c - rg.c1) % w]) || undefined })
+  sel = { r: rg.r1, c: rg.c1, r2, c2 }
+  if (!p.sticky) stopPainter()
+  scheduleSave()
+  render()
+}
+$('#painterBtn').addEventListener('dblclick', () => { clearTimeout(painterClick); stopPainter(); startPainter(true) })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && painter) stopPainter() }, true)
+
+// ================= Tìm & thay thế =================
+function openFind(withReplace) {
+  if (editing && !commitEdit()) return
+  $('#findbar').classList.remove('hidden')
+  $('#replaceRow').classList.toggle('hidden', !withReplace)
+  if (withReplace) $('#lookIn').value = 'f'
+  $('#findText').focus()
+  $('#findText').select()
+  updateFindCount()
+}
+function closeFind() { $('#findbar').classList.add('hidden'); input.focus() }
+function cellSearchText(sh, r, c) {
+  const cell = getCell(sh, r, c)
+  if (!cell || cell.v === undefined || cell.v === '') return null
+  if ($('#lookIn').value === 'f') return String(cell.v)
+  return displayValue(valueAt(r, c, sh), cell.s?.nf)
+}
+function findMatcher() {
+  const q = $('#findText').value
+  if (!q) return null
+  const mc = $('#matchCase').checked
+  const whole = $('#matchWhole').checked
+  const norm1 = (x) => (mc ? x : x.toLowerCase())
+  return (t) => (whole ? norm1(t) === norm1(q) : norm1(t).includes(norm1(q)))
+}
+function findAllMatches() {
+  const m = findMatcher()
+  if (!m) return []
+  const sh = sheet()
+  engine.reset()
+  return Object.keys(sh.cells).map((k) => k.split(',').map(Number)).filter(([r, c]) => { const t = cellSearchText(sh, r, c); return t !== null && m(t) }).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+}
+function updateFindCount() {
+  const n = findAllMatches().length
+  $('#findCount').textContent = $('#findText').value ? (n ? `${n} ô` : 'Không thấy') : ''
+}
+function findNext() {
+  const list = findAllMatches()
+  if (!list.length) return toast('Không tìm thấy.')
+  const next = list.find(([r, c]) => r > sel.r || (r === sel.r && c > sel.c)) || list[0]
+  if (hiddenRows.has(next[0]) || hiddenCols.has(next[1])) toast('Ô tìm thấy đang bị ẩn.')
+  select(next[0], next[1])
+}
+function replaceIn(text) {
+  const q = $('#findText').value
+  const rep = $('#replaceText').value
+  if ($('#matchWhole').checked) return rep
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $('#matchCase').checked ? 'g' : 'gi')
+  return text.replace(re, () => rep)
+}
+function replaceOne() {
+  const m = findMatcher()
+  if (!m) return
+  const sh = sheet()
+  const t = cellSearchText(sh, sel.r, sel.c)
+  if ($('#lookIn').value !== 'f') $('#lookIn').value = 'f'
+  if (t !== null && m(String(getCell(sh, sel.r, sel.c).v))) {
+    snapshot()
+    setCell(sh, sel.r, sel.c, { v: replaceIn(String(getCell(sh, sel.r, sel.c).v)) })
+    scheduleSave()
+    render()
+  }
+  findNext()
+  updateFindCount()
+}
+function replaceAll() {
+  $('#lookIn').value = 'f'
+  const list = findAllMatches()
+  if (!list.length) return toast('Không tìm thấy.')
+  const sh = sheet()
+  snapshot()
+  for (const [r, c] of list) setCell(sh, r, c, { v: replaceIn(String(getCell(sh, r, c).v)) })
+  scheduleSave()
+  render()
+  updateFindCount()
+  toast(`Đã thay ${list.length} ô.`)
+}
+$('#findText').addEventListener('input', updateFindCount)
+for (const id of ['matchCase', 'matchWhole', 'lookIn']) $(`#${id}`).addEventListener('change', updateFindCount)
+$('#findText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); findNext() }
+  if (e.key === 'Escape') { e.preventDefault(); closeFind() }
+})
+$('#replaceText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); replaceOne() }
+  if (e.key === 'Escape') { e.preventDefault(); closeFind() }
+})
+$('#findNext').addEventListener('click', findNext)
+$('#replaceOne').addEventListener('click', replaceOne)
+$('#replaceAll').addEventListener('click', replaceAll)
+$('#closeFind').addEventListener('click', closeFind)
+
+// ================= Dán đặc biệt =================
+$('#pastePop').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-paste]')
+  if (!b) return
+  closePops()
+  if (editing && !commitEdit()) return
+  const mode = b.dataset.paste
+  if (mode === 'all') return ACTIONS.paste()
+  if (!clip) return toast('Hãy sao chép (Ctrl+C) các ô trong bảng tính trước.')
+  pasteInternal(mode)
+  input.focus()
+})
 
 // ================= Kéo sao chép (fill handle) =================
 let filling = null
@@ -899,7 +1238,13 @@ function doCopy(cut) {
     for (let c = rg.c1; c <= rg.c2; c++) row.push(structuredClone(getCell(sh, r, c) || null))
     cells.push(row)
   }
-  clip = { sheet: wb.active, rg, cells, cut, text: rangeText(rg) }
+  const vals = []
+  for (let r = rg.r1; r <= rg.r2; r++) {
+    const row = []
+    for (let c = rg.c1; c <= rg.c2; c++) row.push(valueAt(r, c, sh))
+    vals.push(row)
+  }
+  clip = { sheet: wb.active, rg, cells, vals, cut, text: rangeText(rg) }
   placeCopyBox()
   return clip.text
 }
@@ -918,9 +1263,10 @@ function clearCopy() {
   clip = null
   $('#copyBox')?.remove()
 }
-function pasteInternal() {
+function pasteInternal(mode = 'all') {
   const sh = sheet()
   const src = clip
+  if (src.cut) mode = 'all'
   const h = src.cells.length
   const w = src.cells[0].length
   const rg = selRange()
@@ -940,10 +1286,17 @@ function pasteInternal() {
           const c = rg.c1 + tc * w + j
           if (r >= ROWS || c >= COLS) continue
           const cell = src.cells[i][j]
-          if (!cell) { delete sh.cells[key(r, c)]; continue }
+          if (mode === 'formats') { setCell(sh, r, c, { s: structuredClone(cell?.s) || undefined }); continue }
+          if (mode === 'values') {
+            const val = src.vals[i][j]
+            setCell(sh, r, c, { v: val === null || val === undefined || val === '' ? undefined : isError(val) ? errorText(val) : typeof val === 'boolean' ? (val ? 'TRUE' : 'FALSE') : String(val) })
+            continue
+          }
+          if (!cell) { if (mode === 'formulas') setCell(sh, r, c, { v: undefined }); else delete sh.cells[key(r, c)]; continue }
           let v = cell.v
           if (isFormula(v) && !src.cut) v = shiftFormula(v, r - (src.rg.r1 + i), c - (src.rg.c1 + j))
-          sh.cells[key(r, c)] = { ...structuredClone(cell), v }
+          if (mode === 'formulas') setCell(sh, r, c, { v })
+          else sh.cells[key(r, c)] = { ...structuredClone(cell), v }
         }
       }
     }
@@ -1127,6 +1480,17 @@ function shiftStructure(axis, at, count) {
   }
   sh.dv = sh.dv.map((d) => { const rg = fixRange(parseRange(d.range)); return rg ? { ...d, range: rangeStr(rg) } : null }).filter(Boolean)
   sh.charts.forEach((ch) => { const rg = fixRange(parseRange(ch.range)); if (rg) ch.range = rangeStr(rg) })
+  const shiftList = (list) => list.filter((v) => !(count < 0 && v >= at && v < at - count)).map((v) => (v >= at ? v + count : v))
+  if (axis === 'row') {
+    const h = {}
+    for (const [r, v] of Object.entries(sh.rowH || {})) {
+      const ri = +r
+      if (count < 0 && ri >= at && ri < at - count) continue
+      h[ri >= at ? ri + count : ri] = v
+    }
+    sh.rowH = h
+    sh.hide.rows = shiftList(sh.hide.rows)
+  } else sh.hide.cols = shiftList(sh.hide.cols)
   if (axis === 'col') {
     const w = {}
     for (const [c, v] of Object.entries(sh.colW)) {
@@ -1839,6 +2203,9 @@ const ACTIONS = {
     scheduleSave()
     selectChart(null)
   },
+  find: () => openFind(false),
+  replace: () => openFind(true),
+  painter: () => { if (painter) return stopPainter(); painterClick = setTimeout(() => startPainter(false), 0) },
   submit: () => doSubmit(),
   student: async () => { if (await askName({ allowGuest: false, cancellable: true })) { saveNow(); renderStudentChip() } },
   submitSetup: () => openSetup(),
@@ -1908,11 +2275,18 @@ wrap.addEventListener('contextmenu', (e) => {
   if (td.tagName === 'TD' && !inRange(rg, +r, +c)) select(+r, +c)
   if (td.classList.contains('ch') && !(+c >= rg.c1 && +c <= rg.c2 && rg.r1 === 0 && rg.r2 === ROWS - 1)) { sel = { r: 0, c: +c, r2: ROWS - 1, c2: +c }; updateSelection() }
   if (td.classList.contains('rh') && !(+r >= rg.r1 && +r <= rg.r2 && rg.c1 === 0 && rg.c2 === COLS - 1)) { sel = { r: +r, c: 0, r2: +r, c2: COLS - 1 }; updateSelection() }
-  showMenu(e.clientX, e.clientY, [
-    ['✂ Cắt', ACTIONS.cut], ['⧉ Sao chép', ACTIONS.copy], ['📋 Dán', ACTIONS.paste], ['-'],
-    ['Chèn hàng phía trên', insertRows], ['Chèn cột bên trái', insertCols], ['Xoá hàng', deleteRows], ['Xoá cột', deleteCols], ['-'],
-    ['Xoá nội dung', clearContents],
-  ])
+  const isRowHead = td.classList.contains('rh')
+  const isColHead = td.classList.contains('ch')
+  const items = [
+    ['✂ Cắt', ACTIONS.cut], ['⧉ Sao chép', ACTIONS.copy], ['📋 Dán', ACTIONS.paste],
+    ['123 Dán giá trị', () => (clip ? pasteInternal('values') : toast('Hãy sao chép các ô trước.'))],
+    ['🖌 Dán định dạng', () => (clip ? pasteInternal('formats') : toast('Hãy sao chép các ô trước.'))], ['-'],
+  ]
+  if (isRowHead) items.push(['Chèn hàng', insertRows], ['Xoá hàng', deleteRows], ['-'], ['↕ Chiều cao hàng…', rowHeightDialog], ['Ẩn hàng', () => hideAxis('rows')], ['Bỏ ẩn hàng', () => unhideAxis('rows')])
+  else if (isColHead) items.push(['Chèn cột', insertCols], ['Xoá cột', deleteCols], ['-'], ['↔ Độ rộng cột…', ACTIONS.colWidth], ['Ẩn cột', () => hideAxis('cols')], ['Bỏ ẩn cột', () => unhideAxis('cols')])
+  else items.push(['Chèn hàng phía trên', insertRows], ['Chèn cột bên trái', insertCols], ['Xoá hàng', deleteRows], ['Xoá cột', deleteCols])
+  items.push(['-'], ['Xoá nội dung', clearContents])
+  showMenu(e.clientX, e.clientY, items)
 })
 function showAlert(title, text, withCancel) {
   const d = $('#alertDialog')
@@ -1997,6 +2371,9 @@ function afterLoad() {
     s.merges = s.merges || []
     s.charts = s.charts || []
     s.dv = s.dv || []
+    s.rowH = s.rowH || {}
+    s.hide = s.hide || { rows: [], cols: [] }
+    s.freeze = s.freeze || null
   }
   wb.active = Math.min(wb.active || 0, wb.sheets.length - 1)
   $('#printGrid').checked = !!wb.page.grid

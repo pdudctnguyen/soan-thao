@@ -1,7 +1,7 @@
 // Địa chỉ ô (A1, $B$3, 'Chi tiêu'!C2…) và dịch chuyển công thức khi sao chép / chèn / xoá hàng cột.
 
-export const ROWS = 100
-export const COLS = 26
+export const ROWS = 300
+export const COLS = 52
 
 export function colName(c) {
   // c bắt đầu từ 0

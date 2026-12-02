@@ -91,6 +91,14 @@ export async function exportDocx(json, page, defaults, hf = {}) {
     }
   }
 
+  // đường viền ô: bd = các cạnh có viền ('tblr'), bc = màu viền
+  function cellBorders(a = {}) {
+    if (a.bd == null && !a.bc) return undefined
+    const sides = a.bd == null ? 'tblr' : a.bd
+    const color = a.bc ? hex(a.bc) : '000000'
+    const one = (k) => (sides.includes(k) ? { style: BorderStyle.SINGLE, size: 4, color } : { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' })
+    return { top: one('t'), bottom: one('b'), left: one('l'), right: one('r') }
+  }
   async function table(node) {
     const rows = []
     for (const row of node.content || []) {
@@ -104,7 +112,10 @@ export async function exportDocx(json, page, defaults, hf = {}) {
             children,
             columnSpan: cell.attrs?.colspan > 1 ? cell.attrs.colspan : undefined,
             rowSpan: cell.attrs?.rowspan > 1 ? cell.attrs.rowspan : undefined,
-            shading: cell.type === 'tableHeader' ? { type: ShadingType.CLEAR, fill: 'F2F2F2', color: 'auto' } : undefined,
+            shading: cell.attrs?.bg
+              ? { type: ShadingType.CLEAR, fill: hex(cell.attrs.bg), color: 'auto' }
+              : cell.type === 'tableHeader' ? { type: ShadingType.CLEAR, fill: 'F2F2F2', color: 'auto' } : undefined,
+            borders: cellBorders(cell.attrs),
           }),
         )
       }
