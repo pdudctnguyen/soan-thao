@@ -155,6 +155,15 @@ function cmpNum(a, b, tol = 0.01) {
 export function checkStep(check, info, page, extra) {
   const c = check
   switch (c.type) {
+    case 'custom': {
+      // chấm bằng hàm riêng của đề (vd đề kiểm tra): trả về { ok, part (0..1), hint }
+      try {
+        return c.fn(info, extra || {}, page)
+      } catch (err) {
+        console.error(err)
+        return { ok: false, hint: 'Không kiểm tra được yêu cầu này.' }
+      }
+    }
     case 'contains': {
       const ok = norm(info.fullText).includes(norm(c.text))
       return { ok, hint: ok ? '' : `Chưa thấy dòng chữ “${c.text}”. Kiểm tra lỗi gõ dấu.` }

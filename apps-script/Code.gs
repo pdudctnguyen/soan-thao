@@ -46,6 +46,7 @@ function doPost(e) {
     const sheet = layTrang('Kết quả')
     const diem = d.tong ? Math.round((d.dat / d.tong) * 100) : ''
     sheet.appendRow([new Date(), d.lop.trim(), chuanTen(d.hoTen), d.maBai, d.tenBai, d.dat ?? '', d.tong ?? '', diem, d.chiTiet || '', link])
+    if (d.kieu === 'kiemtra') ghiKiemTra(d, link)
     if (d.maNop) cache.put(d.maNop, '1', 21600)
     return traLoi({ ok: true })
   } catch (err) {
@@ -103,6 +104,49 @@ function timHoacTao(cha, ten) {
 function sachTen(s) {
   return String(s || '').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 60) || 'khong-ten'
 }
+// ---------- Bài kiểm tra (trắc nghiệm + thực hành): mỗi học sinh một dòng ở trang “Kiểm tra” ----------
+const KT_COT = ['Cập nhật', 'Mã kiểm tra', 'Đề', 'Lớp', 'Họ và tên', 'Số máy', 'TN (5đ)', '11a', '11b', '11c', '11d', '12a', '12b', '12c',
+  'TH (5đ)', 'Tổng', 'Điểm (làm tròn)', 'GV sửa điểm', 'Điểm chính thức', 'Chi tiết trắc nghiệm', 'Bài câu 11', 'Bài câu 12', 'Chi tiết thực hành']
+const KT_Y = { '11a': 7, '11b': 8, '11c': 9, '11d': 10, '12a': 11, '12b': 12, '12c': 13 }
+function ghiKiemTra(d, link) {
+  const ss = SpreadsheetApp.getActive()
+  let sh = ss.getSheetByName('Kiểm tra')
+  if (!sh) {
+    sh = ss.insertSheet('Kiểm tra', 0)
+    sh.appendRow(KT_COT)
+    sh.getRange(1, 1, 1, KT_COT.length).setFontWeight('bold').setBackground('#fde9d9').setWrap(true)
+    sh.setFrozenRows(1)
+    sh.setFrozenColumns(5)
+    sh.getRange('R:R').setBackground('#fff8dc')
+  }
+  const lop = String(d.lop).trim().toUpperCase()
+  const ten = chuanTen(d.hoTen)
+  const key = [d.maKT, lop, ten.toLowerCase()].join('|')
+  const data = sh.getDataRange().getValues()
+  let row = 0
+  for (let i = 1; i < data.length; i++) if ([data[i][1], String(data[i][3]).toUpperCase(), String(data[i][4]).toLowerCase()].join('|') === key) row = i + 1
+  if (!row) {
+    sh.appendRow([new Date(), d.maKT, d.de, lop, ten])
+    row = sh.getLastRow()
+  }
+  const r = sh.getRange(row, 1, 1, KT_COT.length).getValues()[0]
+  r[0] = new Date()
+  r[2] = d.de
+  if (d.soMay) r[5] = d.soMay
+  if (d.phan === 'tn') { r[6] = d.diemPhan; r[19] = d.chiTiet || '' }
+  for (const k in (d.diemY || {})) if (k in KT_Y) r[KT_Y[k]] = d.diemY[k]
+  if (d.phan === 'c11') { r[20] = link; r[22] = [String(r[22] || '').split('\n').filter((x) => x && !x.startsWith('11')).join('\n'), d.chiTiet].filter(String).join('\n') }
+  if (d.phan === 'c12') { r[21] = link; r[22] = [String(r[22] || '').split('\n').filter((x) => x && !x.startsWith('12')).join('\n'), d.chiTiet].filter(String).join('\n') }
+  let th = 0
+  for (const k in KT_Y) th += Number(r[KT_Y[k]]) || 0
+  r[14] = Math.round(th * 100) / 100
+  const tong = (Number(r[6]) || 0) + th
+  r[15] = Math.round(tong * 100) / 100
+  r[16] = Math.min(10, Math.max(1, Math.floor(tong + 0.5 + 1e-9))) // làm tròn theo TT27, không cho điểm 0
+  sh.getRange(row, 1, 1, KT_COT.length).setValues([r])
+  sh.getRange(row, 19).setFormula('=IF(R' + row + '<>"",R' + row + ',Q' + row + ')')
+}
+
 function chuanTen(s) {
   return String(s).trim().replace(/\s+/g, ' ')
 }

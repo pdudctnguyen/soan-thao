@@ -15,6 +15,11 @@ import { checkExercise, DEFAULT_RUN } from './checker.js'
 import { loadSubmitConfig, saveSubmitConfig, studentLink, getStudent, submit } from './submit.js'
 import { userKey, examFromUrl, examLink, examState, markExamSubmitted } from './session.js'
 import { initSession, askName, renderUserChip, lockScreen, startCountdown } from './session-ui.js'
+import { examLessons, pointsByKey } from './exams/ktck1-tin5.js'
+// Phòng thi: mở trong trang kiểm tra (?pt=<mã bài>)
+const PT_ID = new URLSearchParams(location.search).get('pt')
+const PT_LESSON = PT_ID ? examLessons().find((l) => l.id === PT_ID) : null
+let ptState = { opened: null, savedName: null }
 
 const $ = (s, r = document) => r.querySelector(s)
 const $$ = (s, r = document) => [...r.querySelectorAll(s)]
@@ -89,7 +94,7 @@ function scheduleSave() {
   saveTimer = setTimeout(saveNow, 600)
 }
 function saveNow() {
-  storage.set(docKey(), { doc: body.getJSON(), header: header.getJSON(), footer: footer.getJSON(), page, name: $('#fileName').value })
+  storage.set(docKey(), { doc: body.getJSON(), header: header.getJSON(), footer: footer.getJSON(), page, name: $('#fileName').value, ...(PT_LESSON ? { pt: ptState } : {}) })
   $('#saveState').textContent = 'Đã lưu tạm'
 }
 function loadDoc(key, fallbackHtml, fallbackName) {
@@ -100,6 +105,7 @@ function loadDoc(key, fallbackHtml, fallbackName) {
     footer.commands.setContent(saved.footer || '', { emitUpdate: false })
     page = saved.page || structuredClone(DEFAULT_PAGE)
     $('#fileName').value = saved.name || fallbackName
+    if (PT_LESSON) ptState = saved.pt || { opened: null, savedName: null }
   } else {
     body.commands.setContent(fallbackHtml || '<p></p>', { emitUpdate: false })
     header.commands.setContent(lessonHF?.header || '', { emitUpdate: false })
@@ -656,8 +662,8 @@ document.addEventListener('keydown', (e) => {
     j: () => editor.chain().focus().setTextAlign('justify').run(),
     f: () => openFind(false),
     h: () => openFind(true),
-    s: saveDocx,
-    o: () => $('#openInput').click(),
+    s: () => ACTIONS.save(),
+    o: () => ACTIONS.open(),
     p: () => window.print(),
     y: () => editor.chain().focus().redo().run(),
     ']': () => stepSize(1),
@@ -997,7 +1003,7 @@ function openLesson(l) {
 }
 function runCheck() {
   const l = currentLesson
-  const res = checkExercise(l, body.getJSON(), page, hfJSON())
+  const res = checkExercise(l, body.getJSON(), page, { ...hfJSON(), pt: ptState })
   if (examMode) return res // kiểm tra: không hiện kết quả cho học sinh
   res.forEach((r, i) => {
     const li = $(`.steps li[data-i="${i}"]`)
@@ -1186,11 +1192,134 @@ function finishExam(at) {
   lockScreen(`Em đã nộp bài lúc ${t}. Chờ thầy cô hướng dẫn nhé.`)
 }
 
+
+// ---------------- Phòng thi (câu thực hành mở trong trang kiểm tra) ----------------
+function ptDialog(html) {
+  let d = $('#ptDialog')
+  if (!d) {
+    d = document.createElement('dialog')
+    d.id = 'ptDialog'
+    d.className = 'pt-dialog'
+    document.body.appendChild(d)
+  }
+  d.innerHTML = html
+  d.showModal()
+  return d
+}
+const FILE_IC = { doc: '📄', image: '🖼', text: '📝' }
+function ptOpenDialog(only) {
+  const files = PT_LESSON.pt.files.filter((f) => !only || f.kind === only)
+  const d = ptDialog(`
+    <h3>${only === 'image' ? 'Chèn ảnh' : 'Mở tệp'} – thư mục Tài liệu</h3>
+    <div class="pt-search"><input id="ptSearch" placeholder="🔍 Tìm tệp theo tên…" autocomplete="off"></div>
+    <div class="pt-files" id="ptFiles"></div>
+    <div class="dlg-actions"><button id="ptCancel">Huỷ</button><button id="ptOk" class="btn-primary">${only === 'image' ? 'Chèn' : 'Mở'}</button></div>`)
+  let pick = null
+  const draw = () => {
+    const q = $('#ptSearch', d).value.trim().toLowerCase()
+    const list = files.filter((f) => f.name.toLowerCase().includes(q))
+    $('#ptFiles', d).innerHTML = list.map((f) => `<button class="pt-file${pick === f ? ' on' : ''}" data-n="${f.name}"><span>${FILE_IC[f.kind]}</span>${f.name}</button>`).join('') || '<p class="muted">Không tìm thấy tệp nào.</p>'
+  }
+  const open = async (f) => {
+    if (!f) return
+    d.close()
+    if (f.kind === 'image') {
+      if (only !== 'image') return toast('Đây là tệp ảnh. Muốn đưa ảnh vào văn bản: Chèn → Hình ảnh.')
+      const blob = await (await fetch(f.src)).blob()
+      return insertImageBlob(blob)
+    }
+    if (f.kind === 'text') {
+      const v = ptDialog(`<h3>${f.name}</h3><textarea class="pt-text" readonly>${f.text}</textarea><p class="dlg-note">Bôi đen rồi nhấn Ctrl+C để sao chép.</p><div class="dlg-actions"><button class="btn-primary" id="ptClose">Đóng</button></div>`)
+      $('#ptClose', v).onclick = () => v.close()
+      return
+    }
+    body.commands.setContent(f.html)
+    ptState.opened = f.name
+    $('#fileName').value = f.name.replace(/\.[^.]+$/, '')
+    setActive(body)
+    body.commands.focus('start')
+    scheduleSave()
+    updateStatus()
+    toast(`Đã mở tệp ${f.name}`)
+  }
+  $('#ptSearch', d).oninput = draw
+  $('#ptFiles', d).onclick = (e) => {
+    const b = e.target.closest('[data-n]')
+    if (!b) return
+    pick = files.find((f) => f.name === b.dataset.n)
+    $$('.pt-file', d).forEach((x) => x.classList.toggle('on', x === b)) // không vẽ lại để nháy đúp vẫn nhận
+  }
+  $('#ptFiles', d).ondblclick = (e) => { const b = e.target.closest('[data-n]'); if (b) open(files.find((f) => f.name === b.dataset.n)) }
+  $('#ptOk', d).onclick = () => (pick ? open(pick) : toast('Chọn một tệp trước.'))
+  $('#ptCancel', d).onclick = () => d.close()
+  draw()
+  setTimeout(() => $('#ptSearch', d).focus(), 30)
+}
+function ptSaveDialog() {
+  const d = ptDialog(`
+    <h3>Lưu văn bản</h3>
+    <p class="dlg-note">Lưu vào thư mục Tài liệu. Gõ tên tệp rồi bấm Lưu.</p>
+    <div class="pt-search"><input id="ptName" autocomplete="off" spellcheck="false"></div>
+    <div class="dlg-actions"><button id="ptCancel">Huỷ</button><button id="ptOk" class="btn-primary">Lưu</button></div>`)
+  const inp = $('#ptName', d)
+  inp.value = ptState.savedName || $('#fileName').value
+  const ok = () => {
+    const name = inp.value.trim()
+    if (!name) return
+    ptState.savedName = name
+    $('#fileName').value = name
+    d.close()
+    saveNow()
+    toast(`Đã lưu “${name}.odt” vào thư mục Tài liệu.`)
+  }
+  $('#ptOk', d).onclick = ok
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ok() } }
+  $('#ptCancel', d).onclick = () => d.close()
+  setTimeout(() => { inp.focus(); inp.select() }, 30)
+}
+function startPhongThi() {
+  document.body.classList.add('pt-mode', 'exam-mode')
+  const keepLevel = storage.get('stt:level')
+  setLevel(5)
+  storage.set('stt:level', keepLevel ?? 6) // không đổi giao diện thường ngày của máy
+  currentLesson = PT_LESSON
+  ACTIONS.open = () => ptOpenDialog()
+  ACTIONS.save = () => ptSaveDialog()
+  ACTIONS.image = () => ptOpenDialog('image')
+  $('[data-act="open"]').innerHTML = '<i class="ic">📂</i>Mở tệp<br>có sẵn'
+  $('[data-act="save"]').innerHTML = '<i class="ic">💾</i>Lưu'
+  loadDoc(docKey(), '<p></p>', 'Văn bản mới')
+  const l = PT_LESSON
+  $('#lessons').classList.remove('hidden')
+  $('#lessonList').classList.add('hidden')
+  const v = $('#lessonView')
+  v.classList.remove('hidden')
+  v.innerHTML = `<div class="lesson-bai">${l.bai}</div><h3>${l.title}</h3><p>${l.intro}</p>
+    <ol class="steps exam">${l.steps.map((s, i) => `<li data-i="${i}"><span class="mark num">${i + 1}</span><div>${s.text}</div></li>`).join('')}</ol>`
+  // trang Phòng thi gọi các hàm này để thu bài
+  window.ptApi = {
+    async collect() {
+      const results = checkExercise(l, body.getJSON(), page, { ...hfJSON(), pt: ptState })
+      saveNow()
+      const { exportDocx } = await import('./export-docx.js')
+      const blob = await exportDocx(body.getJSON(), page, DEFAULTS, hfJSON())
+      return { results, points: pointsByKey(l, results), blob, fileName: ptState.savedName || $('#fileName').value.trim() || l.pt.saveBase, ext: 'docx' }
+    },
+    lock() {
+      body.setEditable(false)
+      header.setEditable(false)
+      footer.setEditable(false)
+      lockScreen('Em đã nộp bài.')
+    },
+  }
+}
+
 // ---------------- Khởi động ----------------
 setLevel(storage.get('stt:level') ?? 6)
 syncToolbar()
 window.addEventListener('beforeunload', () => { if (!examMode?.submitted) saveNow() })
-initSession({
+if (PT_LESSON) startPhongThi()
+else initSession({
   exam: examCfg,
   onEndRequest: async () => {
     saveNow()

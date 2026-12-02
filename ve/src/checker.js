@@ -110,6 +110,8 @@ function checkStep(c, pic) {
       const miss = c.families.filter((f) => !fams.has(f))
       return { ok: !miss.length, hint: shapes.length < c.families.length ? `Cần vẽ ${c.families.length} ${SHAPE_NAME[c.shapes[0]] || 'hình'}.` : `Hãy tô các hình bằng màu: ${miss.join(', ')}.` }
     }
+    case 'custom':
+      return c.fn(pic)
     case 'any': {
       // đạt một trong các cách
       const rs = c.of.map((x) => checkStep(x, pic))
@@ -124,7 +126,7 @@ export function checkExercise(ex, pic) {
   return ex.steps.map((s) => {
     try {
       const r = checkStep(s.check, pic)
-      return { ok: !!r.ok, hint: r.ok ? '' : r.hint }
+      return { ok: !!r.ok, part: r.part || 0, hint: r.ok ? '' : r.hint }
     } catch (err) {
       console.error(err)
       return { ok: false, hint: 'Không kiểm tra được yêu cầu này.' }

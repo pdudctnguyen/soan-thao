@@ -6,6 +6,10 @@ import { checkExercise } from './checker.js'
 import { loadSubmitConfig, saveSubmitConfig, studentLink, getStudent, submit } from '../../src/submit.js'
 import { userKey, examFromUrl, examLink, examState, markExamSubmitted } from '../../src/session.js'
 import { initSession, askName, renderUserChip, lockScreen, startCountdown } from '../../src/session-ui.js'
+import { examLessons, pointsByKey } from '../../src/exams/ktck1-tin5.js'
+const PT_ID = new URLSearchParams(location.search).get('pt')
+const PT_LESSON = PT_ID ? examLessons().find((l) => l.id === PT_ID) : null
+let savedName = null
 
 const $ = (s, r = document) => r.querySelector(s)
 const $$ = (s, r = document) => [...r.querySelectorAll(s)]
@@ -98,11 +102,16 @@ function setZoom(z, keepCenter = true) {
     stage.scrollTop = cy * zoom - stage.clientHeight / 2
   } else applyZoom()
 }
+// tự vừa màn hình cho tới khi em tự phóng to / thu nhỏ (khung đang ẩn thì chờ hiện ra mới tính)
+let autoFit = true
 function zoomFit() {
+  autoFit = true
+  if (!stage.clientWidth || !stage.clientHeight) return
   const z = Math.min((stage.clientWidth - 60) / W(), (stage.clientHeight - 60) / H(), 1)
   setZoom(z, false)
 }
-$('#zoomRange').addEventListener('input', (e) => setZoom(+e.target.value / 100))
+new ResizeObserver(() => { if (autoFit && stage.clientWidth) zoomFit() }).observe(stage)
+$('#zoomRange').addEventListener('input', (e) => { autoFit = false; setZoom(+e.target.value / 100) })
 const pt = (e) => {
   const r = cv.getBoundingClientRect()
   return { x: ((e.clientX - r.left) * W()) / r.width, y: ((e.clientY - r.top) * H()) / r.height }
@@ -400,7 +409,7 @@ function dropSel(clear = true) {
   if (!sel) return
   if (sel.img) {
     drawSelImage(ctx)
-    log.push({ t: 'move' })
+    log.push({ t: 'move', x: Math.round(sel.x), y: Math.round(sel.y), w: Math.round(sel.w), h: Math.round(sel.h), pasted: !!sel.pasted })
     scheduleSave()
   }
   if (clear) sel = null
@@ -435,6 +444,7 @@ function copySel(cut = false) {
   const c = selCanvas()
   if (!c) return toast('Hãy dùng công cụ Chọn để chọn một vùng trước.')
   clipImg = c
+  log.push({ t: 'copy', x: Math.round(sel.x), y: Math.round(sel.y), w: Math.round(sel.w), h: Math.round(sel.h) })
   try { c.toBlob((b) => b && navigator.clipboard?.write?.([new ClipboardItem({ 'image/png': b })]).catch(() => {})) } catch { /* trình duyệt chặn */ }
   if (cut) deleteSel()
 }
@@ -450,7 +460,7 @@ function pasteCanvas(img) {
   if (c.width > W() || c.height > H()) setCanvasSize(Math.max(W(), c.width), Math.max(H(), c.height))
   const x = Math.max(0, Math.round(stage.scrollLeft / zoom))
   const y = Math.max(0, Math.round(stage.scrollTop / zoom))
-  sel = { x, y, w: c.width, h: c.height, img: c }
+  sel = { x, y, w: c.width, h: c.height, img: c, pasted: true }
   log.push({ t: 'paste' })
   drawOverlay()
 }
@@ -705,6 +715,7 @@ ov.addEventListener('pointerdown', (e) => {
       break
     }
     case 'zoom': {
+      autoFit = false
       const z = right ? zoom / 2 : zoom * 2
       setZoom(z, false)
       const r = cv.getBoundingClientRect()
@@ -1086,9 +1097,9 @@ const ACTIONS = {
   savePng: () => download('image/png'),
   saveJpg: () => download('image/jpeg'),
   print: printPic,
-  zoomIn: () => setZoom(zoom * 1.25),
-  zoomOut: () => setZoom(zoom / 1.25),
-  zoom100: () => setZoom(1),
+  zoomIn: () => (autoFit = false) || setZoom(zoom * 1.25),
+  zoomOut: () => (autoFit = false) || setZoom(zoom / 1.25),
+  zoom100: () => (autoFit = false) || setZoom(1),
   zoomFit,
   submit: () => doSubmit(),
   student: async () => { if (await askName({ allowGuest: false, cancellable: true })) { saveNow(); renderStudentChip() } },
@@ -1110,7 +1121,7 @@ document.addEventListener('keydown', (e) => {
   if (mod && k === 'a') { e.preventDefault(); return selectAll() }
   if (mod && k === 'c') { e.preventDefault(); return copySel(false) }
   if (mod && k === 'x') { e.preventDefault(); return copySel(true) }
-  if (mod && k === 's') { e.preventDefault(); return download('image/png') }
+  if (mod && k === 's') { e.preventDefault(); return ACTIONS.savePng() }
   if (mod && k === 'o') { e.preventDefault(); return $('#openInput').click() }
   if (mod && k === 'p') { e.preventDefault(); return printPic() }
   if (mod && (k === '+' || k === '=')) { e.preventDefault(); return setZoom(zoom * 1.25) }
@@ -1189,7 +1200,7 @@ function scheduleSave() {
 }
 function saveNow() {
   clearTimeout(saveTimer)
-  const ok = storage.set(docKey(), { png: cv.toDataURL('image/png'), log, name: $('#fileName').value })
+  const ok = storage.set(docKey(), { png: cv.toDataURL('image/png'), log, name: $('#fileName').value, savedName })
   $('#saveState').textContent = ok ? 'Đã lưu tạm' : 'Chưa lưu được!'
   if (!ok && !warned) { warned = true; toast('Bộ nhớ trình duyệt đã đầy. Hãy Lưu về máy (.png) để không mất tranh.') }
 }
@@ -1204,6 +1215,7 @@ async function loadPic(k, start, name) {
       cv.height = ov.height = img.naturalHeight
       ctx.drawImage(img, 0, 0)
       log = saved.log || []
+      savedName = saved.savedName || null
       $('#fileName').value = saved.name || name
     } catch { /* tranh lưu bị hỏng: bắt đầu tranh mới */ }
   } else {
@@ -1273,7 +1285,7 @@ async function openLesson(l) {
 function runCheck() {
   finalize()
   const l = currentLesson
-  const res = checkExercise(l, { ctx, w: W(), h: H(), log })
+  const res = checkExercise(l, { ctx, w: W(), h: H(), log, savedName })
   if (examMode) return res
   res.forEach((r, i) => {
     const li = $(`.steps li[data-i="${i}"]`)
@@ -1410,6 +1422,57 @@ function finishExam(at) {
   lockScreen(`Em đã nộp bài lúc ${t}. Chờ thầy cô hướng dẫn nhé.`)
 }
 
+
+// ================= Phòng thi =================
+function ptSaveDialog() {
+  finalize()
+  let d = $('#ptDialog')
+  if (!d) { d = document.createElement('dialog'); d.id = 'ptDialog'; d.className = 'pt-dialog'; document.body.appendChild(d) }
+  d.innerHTML = `<h3>Lưu tranh</h3><p class="dlg-note">Lưu vào thư mục Ảnh. Gõ tên tệp rồi bấm Lưu.</p>
+    <div class="pt-search"><input id="ptName" autocomplete="off" spellcheck="false"></div>
+    <div class="dlg-actions"><button id="ptCancel">Huỷ</button><button id="ptOk" class="btn-primary">Lưu</button></div>`
+  const inp = $('#ptName', d)
+  inp.value = savedName || $('#fileName').value
+  const ok = () => {
+    const name = inp.value.trim()
+    if (!name) return
+    savedName = name
+    $('#fileName').value = name
+    d.close()
+    saveNow()
+    toast(`Đã lưu “${name}.png”.`)
+  }
+  $('#ptOk', d).onclick = ok
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ok() } e.stopPropagation() }
+  $('#ptCancel', d).onclick = () => d.close()
+  d.showModal()
+  setTimeout(() => { inp.focus(); inp.select() }, 30)
+}
+async function startPhongThi() {
+  document.body.classList.add('pt-mode', 'exam-mode')
+  currentLesson = PT_LESSON
+  ACTIONS.savePng = ptSaveDialog
+  $('[data-act="savePng"]').innerHTML = '<i class="ic">💾</i>Lưu'
+  await loadPic(docKey(), null, 'Tranh mới')
+  const l = PT_LESSON
+  $('#lessons').classList.remove('hidden')
+  $('#lessonList').classList.add('hidden')
+  const v = $('#lessonView')
+  v.classList.remove('hidden')
+  v.innerHTML = `<div class="lesson-bai">${l.bai}</div><h3>${l.title}</h3><p>${l.intro}</p>
+    <ol class="steps exam">${l.steps.map((s, i) => `<li data-i="${i}"><span class="mark num">${i + 1}</span><div>${s.text}</div></li>`).join('')}</ol>`
+  window.ptApi = {
+    async collect() {
+      finalize()
+      saveNow()
+      const results = checkExercise(l, { ctx, w: W(), h: H(), log, savedName })
+      const blob = await new Promise((res) => cv.toBlob(res, 'image/png'))
+      return { results, points: pointsByKey(l, results), blob, fileName: savedName || $('#fileName').value.trim() || l.pt.saveBase, ext: 'png' }
+    },
+    lock() { lockScreen('Em đã nộp bài.') },
+  }
+}
+
 // ================= Khởi động =================
 setSlotColor(1, c1)
 setSlotColor(2, c2)
@@ -1417,7 +1480,8 @@ setTool('pencil')
 newCanvas()
 window.addEventListener('beforeunload', () => { if (examMode?.submitted) return; finalize(); saveNow() })
 window.addEventListener('resize', () => applyZoom())
-initSession({
+if (PT_LESSON) startPhongThi()
+else initSession({
   exam: examCfg,
   onEndRequest: async () => {
     finalize()

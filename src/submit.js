@@ -42,7 +42,7 @@ function blobToBase64(blob) {
 }
 
 // payload: { lesson, results, docxBlob, fileName }
-export async function submit(cfg, student, { lesson, results, docxBlob, fileName, ext = 'docx' }) {
+export async function submit(cfg, student, { lesson, results, docxBlob, fileName, ext = 'docx', extra = {} }) {
   const dat = results ? results.filter((r) => r.ok).length : null
   const body = {
     maNop: crypto.randomUUID?.() || String(Date.now()) + Math.random(), // chống ghi trùng khi gửi lại
@@ -57,6 +57,7 @@ export async function submit(cfg, student, { lesson, results, docxBlob, fileName
     tenTep: fileName,
     duoiTep: ext,
     tep: docxBlob ? await blobToBase64(docxBlob) : '',
+    ...extra, // trường riêng (vd bài kiểm tra: phần, điểm từng ý, số máy)
   }
   // text/plain để trình duyệt không gửi yêu cầu kiểm tra CORS trước (Apps Script không trả lời được)
   const opts = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }

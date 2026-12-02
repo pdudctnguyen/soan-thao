@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite",
     "dev:bang-tinh": "vite -c bang-tinh/vite.config.js",
-    "build": "vite build && vite build -c bang-tinh/vite.config.js && vite build -c trinh-chieu/vite.config.js && vite build -c ve/vite.config.js",
+    "build": "vite build && vite build -c bang-tinh/vite.config.js && vite build -c trinh-chieu/vite.config.js && vite build -c ve/vite.config.js && vite build -c kiem-tra/vite.config.js",
     "preview": "vite preview",
     "dev:trinh-chieu": "vite -c trinh-chieu/vite.config.js",
-    "dev:ve": "vite -c ve/vite.config.js"
+    "dev:ve": "vite -c ve/vite.config.js",
+    "dev:kiem-tra": "vite -c kiem-tra/vite.config.js"
   },
   "devDependencies": {
     "vite": "^5.4.11",

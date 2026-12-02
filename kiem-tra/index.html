@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kiểm tra</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='2' width='18' height='20' rx='3' fill='%2300796b'/%3E%3Cpath d='M7 8h10M7 12h10M7 16h6' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E" />
+</head>
+<body class="kt-app">
+  <header class="kt-top">
+    <div class="kt-brand">📝 <span id="ktTitle">Kiểm tra</span></div>
+    <div class="kt-who" id="ktWho"></div>
+    <div class="spacer"></div>
+    <div class="kt-clock hidden" id="ktClockBox"><span id="ktPart"></span> <b id="ktClock">--:--</b></div>
+  </header>
+
+  <!-- Bắt đầu -->
+  <section class="kt-screen" id="scrStart">
+    <div class="kt-card">
+      <h1 id="startTitle"></h1>
+      <p class="kt-sub" id="startSub"></p>
+      <form id="startForm" autocomplete="off">
+        <label>Họ và tên <input name="hoTen" maxlength="60" placeholder="Nguyễn Văn An" required /></label>
+        <label>Lớp <input name="lop" maxlength="10" placeholder="5A1" required /></label>
+        <label>Số máy <input name="soMay" maxlength="6" placeholder="12" /></label>
+        <p class="kt-note" id="startNote"></p>
+        <button class="kt-btn" type="submit">Bắt đầu làm bài</button>
+      </form>
+      <p class="kt-warn hidden" id="noSubmit">⚠ Máy này chưa có địa chỉ nộp bài. Thầy cô hãy mở bằng đường link kiểm tra (khu vực Giáo viên → Tạo link).</p>
+    </div>
+  </section>
+
+  <!-- Phần I -->
+  <section class="kt-screen hidden" id="scrTN">
+    <div class="kt-paper">
+      <h2>PHẦN I. TRẮC NGHIỆM <small>(5 điểm)</small></h2>
+      <p class="kt-sub">Chọn đáp án đúng. Làm xong bấm <b>Nộp phần trắc nghiệm</b>. Hết giờ máy tự nộp.</p>
+      <div id="tnList"></div>
+      <div class="kt-actions"><button class="kt-btn" id="tnSubmit">Nộp phần trắc nghiệm</button></div>
+    </div>
+  </section>
+
+  <!-- Phần II -->
+  <section class="kt-screen kt-th hidden" id="scrTH">
+    <div class="kt-tabs">
+      <span class="kt-tabs-label">PHẦN II. THỰC HÀNH (5 điểm)</span>
+      <button class="kt-tab active" data-q="c11">Câu 11 · Soạn thảo văn bản</button>
+      <button class="kt-tab" data-q="c12">Câu 12 · Vẽ tranh</button>
+      <span class="spacer"></span>
+      <button class="kt-btn kt-submit" id="thSubmit">Nộp bài</button>
+    </div>
+    <div class="kt-frames">
+      <iframe id="frC11" title="Câu 11 – Soạn thảo văn bản"></iframe>
+      <iframe id="frC12" title="Câu 12 – Vẽ tranh" class="hidden"></iframe>
+    </div>
+  </section>
+
+  <!-- Xong -->
+  <section class="kt-screen hidden" id="scrDone">
+    <div class="kt-card center">
+      <div class="kt-big">✅</div>
+      <h2>Em đã nộp bài</h2>
+      <p id="doneText">Chờ thầy cô hướng dẫn nhé.</p>
+      <p class="kt-warn hidden" id="doneWarn"></p>
+      <button class="kt-btn hidden" id="resend">Gửi lại bài</button>
+    </div>
+  </section>
+
+  <button class="kt-gv" id="gvLink">Giáo viên</button>
+
+  <dialog id="pinDialog">
+    <form method="dialog">
+      <h3>Khu vực giáo viên</h3>
+      <input name="pin" type="password" placeholder="Mã PIN" autocomplete="off" />
+      <div class="dlg-actions"><button value="cancel" formnovalidate>Đóng</button><button value="ok" class="btn-primary">Mở</button></div>
+    </form>
+  </dialog>
+  <dialog id="gvDialog" class="kt-gv-dialog">
+    <h3>Khu vực giáo viên</h3>
+    <div id="gvBody"></div>
+    <div class="dlg-actions"><button id="gvClose">Đóng</button></div>
+  </dialog>
+  <dialog id="confirmDialog">
+    <form method="dialog">
+      <h3 id="cfTitle"></h3>
+      <p id="cfText"></p>
+      <div class="dlg-actions"><button value="cancel">Huỷ</button><button value="ok" class="btn-primary">Đồng ý</button></div>
+    </form>
+  </dialog>
+  <div class="toast hidden" id="toast"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

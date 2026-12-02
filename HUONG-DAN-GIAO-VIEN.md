@@ -64,3 +64,16 @@ Trong danh sách bài có nhãn **Vận dụng**: học sinh tự chọn nội d
    - **không có gợi ý**, không có nút Kiểm tra, không xem được điểm;
    - chỉ nộp **một lần**; **hết giờ máy tự nộp**; tải lại trang vẫn giữ giờ và không nộp lại được.
 4. Trong Sheet, bài kiểm tra có chữ **KIỂM TRA** trong tên bài, tách riêng cột với bài luyện tập.
+
+## Bài kiểm tra cuối kì (Phòng thi) – Tin 5, cuối HK I
+Một đường link cho cả bài: **Phần I trắc nghiệm** (15 phút, ngay trên trang) rồi **Phần II thực hành** (20 phút): Câu 11 mở trong Soạn thảo, Câu 12 mở trong Vẽ. Máy chấm theo Hướng dẫn chấm (có điểm 0,25) và ghi vào trang **Kiểm tra** của Google Sheet, mỗi học sinh một dòng.
+
+1. **Cập nhật Apps Script** (dán lại `apps-script/Code.gs`, giữ dòng `KHOA`, rồi Triển khai → Phiên bản mới). Bản cũ không có trang “Kiểm tra”.
+2. Mở `…/kiem-tra/` → bấm chữ **Giáo viên** (góc dưới phải, mã PIN **2026**) → dán địa chỉ nộp bài + mã bảo vệ → **Lưu** → chọn **Đề số 1/2** → **Sao chép** link. Mở link đó trên từng máy trước giờ thi (máy nhớ đề và địa chỉ nộp bài).
+3. Học sinh nhập họ tên, lớp, số máy → làm Phần I → Nộp (hết giờ máy tự nộp, em không thấy điểm) → làm Câu 11, Câu 12 (chuyển qua lại bằng hai thẻ trên cùng) → **Nộp bài**.
+   - Câu 11: tệp văn bản, ảnh và NguonAnh nằm trong **Tệp → Mở tệp có sẵn** (có ô tìm kiếm) và **Chèn → Hình ảnh**; lưu bằng **Tệp → Lưu** rồi gõ tên.
+   - Câu 12: lưu bằng **Tệp → Lưu** rồi gõ tên.
+4. Xong mỗi em: khu vực Giáo viên → xem điểm từng ý → **Xoá, cho học sinh mới làm**. Nếu báo “chưa gửi được” (mất mạng): bấm **Gửi lại lên Sheet** khi có mạng.
+5. Trên Sheet, trang **Kiểm tra**: điểm TN, 11a–12c, tổng, điểm làm tròn (TT27), link bài .docx/.png. Muốn sửa điểm thì gõ vào cột **GV sửa điểm**; cột **Điểm chính thức** tự lấy điểm đã sửa.
+
+Nên xem lại tay: câu 4 (điền từ khác nghĩa đúng), “cân đối” ở câu 12, và bài nào máy báo ✗ trong cột Chi tiết thực hành.
