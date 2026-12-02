@@ -4,6 +4,7 @@
 import PptxGenJS from 'pptxgenjs'
 import JSZip from 'jszip'
 import { theme, decoFor, paragraphs, isBody, isEmptyDoc, hfItems, HF_POS } from './model.js'
+import { tableColors } from './render.js'
 import { imageUrl } from './imgstore.js'
 import { animGroups } from './anim.js'
 import { BULLET_STYLES } from '../../src/extensions.js'
@@ -35,7 +36,7 @@ async function rasterIfSvg(url, w, h) {
   })
 }
 
-function textRuns(o, deck, slide, linkSlide) {
+function textRuns(o, deck, slide, linkSlide, over = {}) {
   const paras = paragraphs(o, deck, slide)
   const runs = []
   paras.forEach((p, pi) => {
@@ -54,8 +55,8 @@ function textRuns(o, deck, slide, linkSlide) {
       if (ri === 0) Object.assign(opt, para)
       if (r.font) opt.fontFace = r.font
       if (r.size) opt.fontSize = r.size
-      if (r.color) opt.color = hex(r.color)
-      if (r.b) opt.bold = true
+      if (r.color) opt.color = hex(over.color && !r.explicit?.color ? over.color : r.color)
+      if (r.b || over.bold) opt.bold = true
       if (r.i) opt.italic = true
       if (r.u) opt.underline = { style: 'sng' }
       if (r.s) opt.strike = 'sngStrike'
@@ -105,7 +106,7 @@ export async function exportPptx(deck, { title = 'Bài trình chiếu' } = {}) {
     meta.push(m)
     for (const [k, o] of slide.objs.entries()) {
       const name = `wepp-${k}`
-      const base = { x: IN(o.x), y: IN(o.y), w: IN(o.w), h: IN(o.h), objectName: name }
+      const base = { x: IN(o.x), y: IN(o.y), w: IN(o.w), h: IN(o.h), objectName: name, ...(o.rot ? { rotate: o.rot } : {}) }
       const lk = o.link?.url ? { url: o.link.url } : o.link?.slide && linkSlide(o.link.slide) ? { slide: o.link.slide } : undefined
       if (o.kind === 'image') {
         const url = await rasterIfSvg(imageUrl(o.src), o.w, o.h)
@@ -113,6 +114,19 @@ export async function exportPptx(deck, { title = 'Bài trình chiếu' } = {}) {
         s.addImage({ ...base, data: url, hyperlink: lk })
         if (o.border) m.borders[name] = o.border
         m.names.push({ name, o })
+        continue
+      }
+      if (o.kind === 'table') {
+        const col = tableColors(o, deck)
+        const ncol = o.cells[0].length
+        const total = (o.colW || []).reduce((a, b) => a + b, 0) || ncol
+        const rows = o.cells.map((row, r) => row.map((doc) => {
+          const head = o.header !== false && r === 0
+          const fill = head ? col.accent : o.band !== false && r % 2 === (o.header !== false ? 1 : 0) ? col.band : col.plain
+          const runs = isEmptyDoc(doc) ? '' : textRuns({ kind: 'text', doc }, deck, slide, linkSlide, head ? { color: '#ffffff', bold: true } : {})
+          return { text: runs, options: { fill: { color: hex(fill) }, valign: 'top', margin: [3.6, 7.2, 3.6, 7.2] } }
+        }))
+        s.addTable(rows, { x: base.x, y: base.y, w: base.w, colW: o.cells[0].map((_, c) => +(base.w * ((o.colW?.[c] || 1) / total)).toFixed(4)), border: { type: 'solid', pt: 1.5, color: 'FFFFFF' }, fontFace: theme(deck).body.font, fontSize: 18, autoPage: false, objectName: name })
         continue
       }
       if (o.ph && isEmptyDoc(o.doc) && !o.fill && !o.line) continue

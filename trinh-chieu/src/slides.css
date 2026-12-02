@@ -130,3 +130,35 @@ body.anim-tab .anim-badge { display: block; }
 /* chỗ trống trong khung chữ (không tô màu) cho bấm xuyên xuống ảnh / hình nằm dưới — giống PowerPoint */
 .slide.edit .kind-text:not(.selected):not(.empty):not(.has-fill) { pointer-events: none; }
 .slide.edit .kind-text:not(.selected):not(.empty):not(.has-fill) .tx > * { pointer-events: auto; }
+
+/* bảng trong trang chiếu (kiểu “Medium Style 2” của PowerPoint) */
+.obj.kind-table { overflow: visible; }
+.tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 18pt; }
+.tbl td { border: 1.5px solid #fff; padding: 4.8px 9.6px; vertical-align: top; height: 36px; box-sizing: border-box; }
+.tbl .tx { outline: none; line-height: 1.2; white-space: pre-wrap; overflow-wrap: break-word; min-height: 1.2em; }
+.tbl .tx p { margin: 0; }
+.slide.edit .kind-table td { cursor: text; }
+.slide.edit .kind-table td.cur { box-shadow: inset 0 0 0 2px rgba(0,0,0,.35); }
+/* xoay, chọn nhiều */
+.sel-rot { position: absolute; left: 50%; top: calc(-28px / var(--s, 1)); width: calc(14px / var(--s, 1)); height: calc(14px / var(--s, 1)); transform: translate(-50%, -50%); border-radius: 50%; background: #fff; border: calc(1.2px / var(--s, 1)) solid #555; pointer-events: auto; cursor: grab; }
+.sel-rot::after { content: '⟳'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(11px / var(--s, 1)); color: #555; }
+.sel-frame.multi .sel-h, .sel-frame.multi .sel-rot { display: none; }
+.sel-frame.group .sel-h { display: block; }
+.sel-frame.img .sel-rot, .sel-frame.nohandles .sel-h { }
+.sel-outline { position: absolute; pointer-events: none; outline: calc(1px / var(--s, 1)) dashed #6b6b6b; z-index: 8999; }
+.marquee { position: absolute; z-index: 9100; border: calc(1px / var(--s, 1)) solid #3c78d8; background: rgba(60,120,216,.1); pointer-events: none; }
+body.painting .slide.edit, body.painting .slide.edit * { cursor: copy !important; }
+/* in trang chiếu */
+.tc-print { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  body.slide-app > *:not(.tc-print) { display: none !important; }
+  body.slide-app { overflow: visible; display: block; background: #fff; }
+  .tc-print { display: block; }
+  .tc-print .pg { break-after: page; position: relative; }
+  .tc-print .pg:last-child { break-after: auto; }
+  .tc-print .slide { zoom: .8; border: 1px solid #ccc; }
+}
+.tbl-grid { display: grid; grid-template-columns: repeat(10, 18px); gap: 2px; }
+.tbl-grid span { width: 18px; height: 18px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
+.tbl-grid span.on { background: var(--accent-soft); border-color: var(--accent); }

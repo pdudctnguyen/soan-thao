@@ -47,6 +47,7 @@
         <button class="big" data-act="new"><i class="ic">＋</i>Bài mới</button>
         <button class="big" data-act="open"><i class="ic">📂</i>Mở tệp .pptx</button>
         <button class="big" data-act="save"><i class="ic">💾</i>Lưu về máy (.pptx)</button>
+        <button class="big" data-act="print"><i class="ic">🖨</i>In</button>
       </div><div class="label">Tệp</div></div>
       <div class="group"><div class="row">
         <button class="big" data-act="submit"><i class="ic">📤</i>Nộp bài</button>
@@ -71,6 +72,7 @@
           <div class="col">
             <button data-act="cut" title="Cắt (Ctrl+X)">✂ Cắt</button>
             <button data-act="copy" title="Sao chép (Ctrl+C)">⧉ Sao chép</button>
+            <button data-act="painter" id="painterBtn" title="Chổi định dạng: bấm một lần để dùng một lần, nháy đúp để dùng nhiều lần (Esc để thôi)">🖌 Chổi định dạng</button>
           </div>
         </div>
         <div class="label">Bộ nhớ tạm</div>
@@ -158,6 +160,7 @@
         <div class="row">
           <button class="big" data-act="image"><i class="ic">🖼</i>Ảnh từ<br>máy tính</button>
           <button class="big" data-pop="clipPop"><i class="ic">🏫</i>Ảnh mẫu ▾</button>
+          <button class="big" data-pop="tablePop"><i class="ic">▦</i>Bảng ▾</button>
           <button class="big" data-pop="shapePop"><i class="ic">◯▢</i>Hình<br>dạng ▾</button>
         </div>
         <div class="label">Hình minh hoạ</div>
@@ -281,6 +284,38 @@
         <div class="label">Sắp xếp (lớp)</div>
       </div>
       <div class="group">
+        <div class="row">
+          <button class="big" data-pop="alignPop"><i class="ic">⫷</i>Căn<br>chỉnh ▾</button>
+          <button class="big" data-pop="groupPop"><i class="ic">⧈</i>Nhóm ▾</button>
+          <button class="big" data-pop="rotatePop"><i class="ic">⟳</i>Xoay ▾</button>
+        </div>
+        <div class="label">Căn chỉnh · Nhóm · Xoay</div>
+      </div>
+      <div class="group hidden" id="tableGroup">
+        <div class="row">
+          <div class="col">
+            <button data-tbl="rowAbove">Chèn hàng trên</button>
+            <button data-tbl="rowBelow">Chèn hàng dưới</button>
+          </div>
+          <div class="col">
+            <button data-tbl="colLeft">Chèn cột trái</button>
+            <button data-tbl="colRight">Chèn cột phải</button>
+          </div>
+          <div class="col">
+            <button data-tbl="delRow">Xoá hàng</button>
+            <button data-tbl="delCol">Xoá cột</button>
+          </div>
+          <div class="col">
+            <label class="chk"><input type="checkbox" id="tblHeader" /> Hàng tiêu đề</label>
+            <label class="chk"><input type="checkbox" id="tblBand" /> Hàng xen kẽ</label>
+          </div>
+          <span class="split">
+            <button data-pop="tblColorPop" title="Màu của bảng">🎨 Màu bảng ▾</button>
+          </span>
+        </div>
+        <div class="label">Bảng</div>
+      </div>
+      <div class="group">
         <div class="row"><label class="chk">Cao <input type="number" id="objH" min="0.1" step="0.1" class="num-in" /> cm</label></div>
         <div class="row"><label class="chk">Rộng <input type="number" id="objW" min="0.1" step="0.1" class="num-in" /> cm</label></div>
         <div class="label">Kích thước</div>
@@ -326,10 +361,41 @@
   <div class="pop list" id="relayoutPop"></div>
   <div class="pop list" id="shapePop"></div>
   <div class="pop list" id="arrangePop">
+    <div class="pop-title">Lớp</div>
     <button data-arr="forward"><b>⬆ Đưa lên một lớp</b><small>Bring Forward</small></button>
     <button data-arr="backward"><b>⬇ Đưa xuống một lớp</b><small>Send Backward</small></button>
     <button data-arr="front"><b>⇈ Đưa lên trên cùng</b><small>Bring to Front</small></button>
     <button data-arr="back"><b>⇊ Đưa xuống dưới cùng</b><small>Send to Back</small></button>
+    <div class="pop-title">Căn chỉnh · Nhóm</div>
+    <button data-pop="alignPop"><b>⫷ Căn chỉnh ▸</b></button>
+    <button data-grp="group"><b>⧈ Nhóm</b><small>Ctrl+G</small></button>
+    <button data-grp="ungroup"><b>⧉ Bỏ nhóm</b><small>Ctrl+Shift+G</small></button>
+  </div>
+  <div class="pop list" id="alignPop">
+    <div class="pop-title" id="alignNote">Căn theo trang chiếu</div>
+    <button data-al="left"><b>⫷ Căn trái</b></button>
+    <button data-al="center"><b>⋮ Căn giữa (ngang)</b></button>
+    <button data-al="right"><b>⫸ Căn phải</b></button>
+    <button data-al="top"><b>⊤ Căn trên</b></button>
+    <button data-al="middle"><b>⋯ Căn giữa (dọc)</b></button>
+    <button data-al="bottom"><b>⊥ Căn dưới</b></button>
+    <button data-al="distH"><b>↔ Phân bố đều theo chiều ngang</b><small>chọn từ 3 đối tượng</small></button>
+    <button data-al="distV"><b>↕ Phân bố đều theo chiều dọc</b><small>chọn từ 3 đối tượng</small></button>
+  </div>
+  <div class="pop list" id="groupPop">
+    <button data-grp="group"><b>⧈ Nhóm</b><small>giữ Shift rồi bấm để chọn nhiều đối tượng trước · Ctrl+G</small></button>
+    <button data-grp="ungroup"><b>⧉ Bỏ nhóm</b><small>Ctrl+Shift+G</small></button>
+  </div>
+  <div class="pop list" id="rotatePop">
+    <button data-rot="90"><b>↻ Xoay phải 90°</b></button>
+    <button data-rot="-90"><b>↺ Xoay trái 90°</b></button>
+    <button data-rot="0"><b>Về thẳng (0°)</b></button>
+    <div class="pop-row" style="padding:6px 10px">Góc xoay <input type="number" id="rotDeg" min="-360" max="360" step="1" class="num-in" /> độ</div>
+  </div>
+  <div class="pop" id="tblColorPop"></div>
+  <div class="pop" id="tablePop">
+    <div class="grid-label" id="tblGridLabel">Chèn bảng</div>
+    <div class="tbl-grid" id="tblGrid"></div>
   </div>
   <div class="pop list" id="valignPop">
     <button data-valign="top"><b>⊤ Căn trên</b></button>
@@ -401,6 +467,7 @@
   </dialog>
 
   <div class="show hidden" id="show" tabindex="-1"></div>
+  <div class="tc-print" id="printArea"></div>
   <div class="toast hidden" id="toast"></div>
 
   <script type="module" src="./src/main.js"></script>

@@ -115,6 +115,8 @@ export const SHAPES = {
   triangle: 'Tam giác',
   rightArrow: 'Mũi tên phải',
   star5: 'Ngôi sao 5 cánh',
+  chevron: 'Mũi tên khối (chevron)',
+  homePlate: 'Ngũ giác mũi tên',
 }
 export function shapePath(shape, w, h) {
   switch (shape) {
@@ -129,6 +131,14 @@ export function shapePath(shape, w, h) {
     case 'rightArrow': {
       const hx = w - Math.min(h / 2, w)
       return `M0,${h * 0.25} H${hx} V0 L${w},${h / 2} L${hx},${h} V${h * 0.75} H0 Z`
+    }
+    case 'chevron': {
+      const d = Math.min(w, h) * 0.5
+      return `M0,0 H${w - d} L${w},${h / 2} L${w - d},${h} H0 L${d},${h / 2} Z`
+    }
+    case 'homePlate': {
+      const d = Math.min(w, h) * 0.5
+      return `M0,0 H${w - d} L${w},${h / 2} L${w - d},${h} H0 Z`
     }
     case 'star5': {
       const pts = []

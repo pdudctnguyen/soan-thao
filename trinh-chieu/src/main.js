@@ -5,7 +5,7 @@ import {
   W, H, LAYOUTS, THEMES, SHAPES, TRANSITIONS, DIRS, ANIMS, ANIM_STARTS, PROMPTS, textExtensions, theme, uid,
   newSlide, newDeck, changeLayout, emptyDoc, isEmptyDoc, isBody, defaultSize, defaultFont, normalizeDeck, imageRefs,
 } from './model.js'
-import { renderSlide, decoLayer, hfLayer, applyTextBase, objClasses, placeObj, fillObjVisual, svgShape, fontCss } from './render.js'
+import { renderSlide, decoLayer, hfLayer, applyTextBase, objClasses, placeObj, fillObjVisual, svgShape, fontCss, buildTable } from './render.js'
 import { putImage, imageUrl, preload, gc, fileToDataUrl, imageSize } from './imgstore.js'
 import { animBadges } from './anim.js'
 import { startShow, previewAnims, previewTransition } from './show.js'
@@ -46,12 +46,21 @@ let deck = newDeck()
 let cur = 0 // trang đang chọn
 let selId = null // đối tượng đang chọn
 let editId = null // đối tượng đang gõ chữ
+let extra = new Set() // các đối tượng được chọn thêm (giữ Shift, hoặc cùng nhóm)
+let curCell = null // ô bảng đang gõ: { id, r, c }
+const cellEds = new Map() // id bảng → trình soạn của từng ô
+const allEds = []
 let currentLesson = null
 const editors = new Map()
 let scale = 1
 const slide = () => deck.slides[cur]
 const objById = (id, s = slide()) => s?.objs.find((o) => o.id === id)
 const selObj = () => (selId ? objById(selId) : null)
+const selList = () => (selId ? [selId, ...extra].map((id) => objById(id)).filter(Boolean) : [])
+const groupIds = (id) => {
+  const o = objById(id)
+  return o?.group ? slide().objs.filter((x) => x.group === o.group).map((x) => x.id) : [id]
+}
 window.deck = () => deck
 
 // ================= Hoàn tác =================
@@ -98,8 +107,10 @@ let slideEl = null
 let frame = null
 
 function destroyEditors() {
-  for (const ed of editors.values()) ed.destroy()
+  for (const ed of allEds) ed.destroy()
+  allEds.length = 0
   editors.clear()
+  cellEds.clear()
 }
 function fitStage() {
   const r = stage.getBoundingClientRect()
@@ -128,11 +139,13 @@ function buildStage() {
   slideEl.appendChild(hfLayer(deck, s, cur))
   frame = document.createElement('div')
   frame.className = 'sel-frame hidden'
-  frame.innerHTML = ['t', 'r', 'b', 'l'].map((e) => `<div class="sel-edge e-${e}"></div>`).join('') + ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => `<div class="sel-h h-${h}" data-h="${h}"></div>`).join('')
+  frame.innerHTML = ['t', 'r', 'b', 'l'].map((e) => `<div class="sel-edge e-${e}"></div>`).join('') + ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => `<div class="sel-h h-${h}" data-h="${h}"></div>`).join('') + '<div class="sel-rot" title="Kéo để xoay (giữ Shift: mỗi bước 15°)"></div>'
   slideEl.appendChild(frame)
   holder.appendChild(slideEl)
   fitStage()
+  for (const o of s.objs) if (o.kind === 'table') autoGrowTable(o, objEl(o.id))
   if (selId && !objById(selId)) selId = null
+  for (const id of extra) if (!objById(id)) extra.delete(id)
   if (editId && !objById(editId)) editId = null
   updateFrame()
   renderBadges()
@@ -147,57 +160,16 @@ function buildObjEl(o, z) {
   el.dataset.id = o.id
   placeObj(el, o, z)
   fillObjVisual(el, o)
-  if (o.kind !== 'image') {
+  if (o.kind === 'table') {
+    const list = []
+    el.appendChild(buildTable(o, deck, (div, doc, r, c) => list.push(makeEditor(o, el, div, doc, [r, c]))))
+    cellEds.set(o.id, list)
+    editors.set(o.id, curCell?.id === o.id ? list[curCell.r * o.cells[0].length + curCell.c] || list[0] : list[0])
+  } else if (o.kind !== 'image') {
     const wrap = document.createElement('div')
     wrap.className = `tx-wrap v-${o.valign || (o.kind === 'shape' ? 'middle' : 'top')}`
     el.appendChild(wrap)
-    const ed = new Editor({
-      element: wrap,
-      extensions: textExtensions(),
-      content: o.doc,
-      editorProps: {
-        attributes: { class: 'tx', spellcheck: 'false' },
-        handleKeyDown: (view, e) => {
-          if (e.key === 'Tab') {
-            const ok = e.shiftKey ? ed.commands.liftListItem('listItem') : ed.commands.sinkListItem('listItem')
-            if (!ok && !ed.isActive('listItem')) toast('Tab dùng để tăng cấp cho dòng có gạch đầu dòng.')
-            return true
-          }
-          if (e.key === 'Escape') {
-            exitEdit()
-            return true
-          }
-          return false
-        },
-        handleClickOn: (view, pos, node, nodePos, e) => {
-          // giữ Ctrl + bấm để mở liên kết khi đang soạn
-          const a = e.target.closest?.('a[href]')
-          if (a && (e.ctrlKey || e.metaKey)) {
-            followLink(a.getAttribute('href'))
-            return true
-          }
-          return false
-        },
-      },
-      onUpdate: ({ editor }) => {
-        textSnapshot(o.id)
-        o.doc = editor.getJSON()
-        el.classList.toggle('empty', o.kind === 'text' && isEmptyDoc(o.doc))
-        autoGrow(o, el)
-        scheduleSave()
-        scheduleThumb(cur)
-      },
-      onSelectionUpdate: () => syncToolbar(),
-      onFocus: () => {
-        // làm sau khi trình duyệt xong việc đặt con trỏ, để không mất chữ gõ ngay sau khi bấm
-        editId = o.id
-        setTimeout(() => {
-          if (editId !== o.id) return
-          if (selId !== o.id) selectObj(o.id, { keepEdit: true })
-          setEdit(o.id)
-        }, 0)
-      },
-    })
+    const ed = makeEditor(o, el, wrap, o.doc, null)
     applyTextBase(ed.view.dom, o, deck, s)
     editors.set(o.id, ed)
     if (o.ph) el.style.setProperty('--prompt', JSON.stringify(PROMPTS[o.ph] || ''))
@@ -206,6 +178,139 @@ function buildObjEl(o, z) {
   if (o.link) el.classList.add('has-link')
   el.classList.toggle('has-fill', !!(o.fill || o.line))
   return el
+}
+
+// Trình soạn chữ cho một khung (cell = [hàng, cột] nếu là ô bảng)
+function makeEditor(o, el, mount, content, cell) {
+  const ed = new Editor({
+    element: mount,
+    extensions: textExtensions(),
+    content,
+    editorProps: {
+      attributes: { class: 'tx', spellcheck: 'false' },
+      handleKeyDown: (view, e) => {
+        if (e.key === 'Tab') {
+          if (cell) {
+            cellNav(o, cell[0], cell[1], e.shiftKey ? -1 : 1)
+            return true
+          }
+          const ok = e.shiftKey ? ed.commands.liftListItem('listItem') : ed.commands.sinkListItem('listItem')
+          if (!ok && !ed.isActive('listItem')) toast('Tab dùng để tăng cấp cho dòng có gạch đầu dòng.')
+          return true
+        }
+        if (e.key === 'Escape') {
+          exitEdit()
+          return true
+        }
+        return false
+      },
+      handleClickOn: (view, pos, node, nodePos, e) => {
+        // giữ Ctrl + bấm để mở liên kết khi đang soạn
+        const a = e.target.closest?.('a[href]')
+        if (a && (e.ctrlKey || e.metaKey)) {
+          followLink(a.getAttribute('href'))
+          return true
+        }
+        return false
+      },
+    },
+    onUpdate: ({ editor }) => {
+      textSnapshot(o.id)
+      if (cell) {
+        o.cells[cell[0]][cell[1]] = editor.getJSON()
+        autoGrowTable(o, el)
+      } else {
+        o.doc = editor.getJSON()
+        el.classList.toggle('empty', o.kind === 'text' && isEmptyDoc(o.doc))
+        autoGrow(o, el)
+      }
+      scheduleSave()
+      scheduleThumb(cur)
+    },
+    onSelectionUpdate: () => syncToolbar(),
+    onFocus: () => {
+      // làm sau khi trình duyệt xong việc đặt con trỏ, để không mất chữ gõ ngay sau khi bấm
+      editId = o.id
+      if (cell) {
+        editors.set(o.id, ed)
+        curCell = { id: o.id, r: cell[0], c: cell[1] }
+        $$('td.cur', el).forEach((x) => x.classList.remove('cur'))
+        mount.closest('td')?.classList.add('cur')
+      }
+      setTimeout(() => {
+        if (editId !== o.id) return
+        if (selId !== o.id || extra.size) selectObj(o.id, { keepEdit: true, solo: true })
+        setEdit(o.id)
+      }, 0)
+    },
+  })
+  allEds.push(ed)
+  return ed
+}
+// ---- bảng: chiều cao theo nội dung, Tab sang ô kế tiếp, chèn/xoá hàng cột ----
+function autoGrowTable(o, el) {
+  const t = el?.querySelector('.tbl')
+  if (!t) return
+  const need = Math.ceil(t.offsetHeight)
+  if (need && Math.abs(need - o.h) > 1) {
+    o.h = need
+    el.style.height = `${need}px`
+    updateFrame()
+  }
+}
+function focusCell(o, r, c) {
+  const ed = cellEds.get(o.id)?.[r * o.cells[0].length + c]
+  if (!ed) return
+  // chuyển con trỏ ngay (lệnh focus của TipTap chạy trễ một nhịp, gõ nhanh sẽ rơi vào ô cũ)
+  ed.view.focus()
+  ed.commands.setTextSelection(ed.state.doc.content.size - 1)
+}
+function cellNav(o, r, c, dir) {
+  const rows = o.cells.length
+  const cols = o.cells[0].length
+  const i = r * cols + c + dir
+  if (i < 0) return
+  if (i >= rows * cols) {
+    // Tab ở ô cuối: thêm hàng mới (giống PowerPoint)
+    snapshot()
+    o.cells.push(Array.from({ length: cols }, () => emptyDoc(false)))
+    curCell = { id: o.id, r: rows, c: 0 }
+    buildStage()
+    selectObj(o.id)
+    scheduleSave()
+    return focusCell(o, rows, 0)
+  }
+  focusCell(o, Math.floor(i / cols), i % cols)
+}
+function tableOp(op) {
+  const o = selObj()
+  if (o?.kind !== 'table') return toast('Hãy bấm vào một ô của bảng trước.')
+  const cc = curCell?.id === o.id ? { ...curCell } : { r: 0, c: 0 }
+  const cols = o.cells[0].length
+  const blank = () => emptyDoc(false)
+  if ((op === 'delRow' && o.cells.length === 1) || (op === 'delCol' && cols === 1)) return deleteObj()
+  snapshot()
+  if (op === 'rowAbove') o.cells.splice(cc.r, 0, Array.from({ length: cols }, blank))
+  if (op === 'rowBelow') { o.cells.splice(cc.r + 1, 0, Array.from({ length: cols }, blank)); cc.r++ }
+  if (op === 'colLeft') { o.cells.forEach((row) => row.splice(cc.c, 0, blank())); delete o.colW }
+  if (op === 'colRight') { o.cells.forEach((row) => row.splice(cc.c + 1, 0, blank())); delete o.colW; cc.c++ }
+  if (op === 'delRow') { o.cells.splice(cc.r, 1); cc.r = Math.min(cc.r, o.cells.length - 1) }
+  if (op === 'delCol') { o.cells.forEach((row) => row.splice(cc.c, 1)); delete o.colW; cc.c = Math.min(cc.c, o.cells[0].length - 1) }
+  if (op === 'header') o.header = o.header === false
+  if (op === 'band') o.band = o.band === false
+  curCell = { id: o.id, ...cc }
+  buildStage()
+  selectObj(o.id)
+  scheduleSave()
+  renderThumb(cur)
+}
+function insertTable(rows, cols) {
+  const w = Math.min(1104, cols * 220)
+  const cells = Array.from({ length: rows }, () => Array.from({ length: cols }, () => emptyDoc(false)))
+  closePops()
+  addObj({ id: uid(), kind: 'table', x: Math.round((W - w) / 2), y: 200, w, h: rows * 40, cells, header: true, band: true })
+  const o = slide().objs.at(-1)
+  focusCell(o, 0, 0)
 }
 const objEl = (id) => slideEl?.querySelector(`.obj[data-id="${id}"]`)
 
@@ -238,13 +343,40 @@ function refreshObj(o) {
 }
 
 // ================= Chọn đối tượng =================
-function selectObj(id, { keepEdit = false } = {}) {
+function selectObj(id, { keepEdit = false, add = false, solo = false } = {}) {
   if (!keepEdit && editId && editId !== id) exitEdit(false)
-  selId = id
+  if (add && selId && id) {
+    const ids = groupIds(id)
+    if (id === selId || extra.has(id)) {
+      // bấm lại đối tượng đã chọn khi giữ Shift: bỏ chọn
+      for (const x of ids) extra.delete(x)
+      if (ids.includes(selId)) {
+        selId = [...extra][0] || null
+        if (selId) extra.delete(selId)
+      }
+    } else for (const x of ids) if (x !== selId) extra.add(x)
+  } else {
+    selId = id
+    extra = new Set(id && !solo ? groupIds(id).filter((x) => x !== id) : [])
+  }
   $$('.obj.selected', slideEl).forEach((e) => e.classList.remove('selected'))
-  if (id) objEl(id)?.classList.add('selected')
+  for (const o of selList()) objEl(o.id)?.classList.add('selected')
   updateFrame()
   syncToolbar()
+}
+function selectIds(ids) {
+  exitEdit(false)
+  selId = ids[0] || null
+  extra = new Set(ids.slice(1))
+  $$('.obj.selected', slideEl).forEach((e) => e.classList.remove('selected'))
+  for (const o of selList()) objEl(o.id)?.classList.add('selected')
+  updateFrame()
+  syncToolbar()
+}
+const bbox = (list) => {
+  const x = Math.min(...list.map((o) => o.x))
+  const y = Math.min(...list.map((o) => o.y))
+  return { x, y, w: Math.max(...list.map((o) => o.x + o.w)) - x, h: Math.max(...list.map((o) => o.y + o.h)) - y }
 }
 function setEdit(id) {
   editId = id
@@ -267,15 +399,30 @@ function deselect() {
 }
 function updateFrame() {
   if (!frame) return
-  const o = selObj()
-  frame.classList.toggle('hidden', !o)
-  if (!o) return
-  frame.style.left = `${o.x}px`
-  frame.style.top = `${o.y}px`
-  frame.style.width = `${o.w}px`
-  frame.style.height = `${o.h}px`
-  frame.classList.toggle('dashed', editId === o.id)
+  $$('.sel-outline', slideEl).forEach((x) => x.remove())
+  const list = selList()
+  frame.classList.toggle('hidden', !list.length)
+  if (!list.length) return
+  const o = list[0]
+  const multi = list.length > 1
+  const b = multi ? bbox(list) : o
+  frame.style.left = `${b.x}px`
+  frame.style.top = `${b.y}px`
+  frame.style.width = `${b.w}px`
+  frame.style.height = `${b.h}px`
+  frame.style.transform = !multi && o.rot ? `rotate(${o.rot}deg)` : ''
+  frame.classList.toggle('dashed', editId === o.id && !multi)
   frame.classList.toggle('img', o.kind === 'image')
+  frame.classList.toggle('multi', multi)
+  frame.classList.toggle('group', multi && !!o.group && list.every((x) => x.group === o.group))
+  if (multi) {
+    for (const x of list) {
+      const d = document.createElement('div')
+      d.className = 'sel-outline'
+      d.style.cssText = `left:${x.x}px;top:${x.y}px;width:${x.w}px;height:${x.h}px;${x.rot ? `transform:rotate(${x.rot}deg)` : ''}`
+      slideEl.appendChild(d)
+    }
+  }
   $('#formatTab').classList.remove('hidden')
 }
 
@@ -289,32 +436,98 @@ holder.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || !slideEl) return
   closePops()
   if (drawShape) return startDraw(e)
+  if (e.target.closest('.sel-rot')) return startRotate(e)
   const h = e.target.closest('.sel-h')
-  if (h) return startResize(e, h.dataset.h)
+  if (h) return frame.classList.contains('multi') ? startGroupResize(e, h.dataset.h) : startResize(e, h.dataset.h)
   if (e.target.closest('.sel-edge')) return startMove(e, selObj())
   const el = e.target.closest('.obj')
   if (!el) {
     if (e.target.closest('.slide')) {
       e.preventDefault()
-      deselect()
+      startMarquee(e)
     }
     return
   }
   const o = objById(el.dataset.id)
   if (!o) return
-  if (o.kind === 'text') {
+  // giữ Shift / Ctrl: chọn thêm (hoặc bỏ chọn) đối tượng
+  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+    e.preventDefault()
+    if (painter) return
+    selectObj(o.id, { add: true })
+    return
+  }
+  if (painter) {
+    e.preventDefault()
+    if (o.kind !== 'image' && editId === o.id && e.target.closest('.ProseMirror')) return // quét chữ trong khung đang gõ
+    return applyPainterTo(o)
+  }
+  // nhóm: lần bấm đầu chọn cả nhóm và kéo; bấm tiếp vào một thành phần thì chọn riêng nó
+  if (o.group && editId !== o.id) {
+    const groupSelected = selId && (selId === o.id || extra.has(o.id)) && extra.size > 0
+    if (!groupSelected) {
+      e.preventDefault()
+      selectObj(o.id)
+      return startMove(e, o)
+    }
+    if (o.kind === 'image' || o.kind === 'shape') {
+      e.preventDefault()
+      selectObj(o.id, { solo: true })
+      return startMove(e, o)
+    }
+  }
+  // đang chọn nhiều đối tượng: kéo một trong số đó thì kéo cả nhóm chọn
+  if (extra.size && (selId === o.id || extra.has(o.id)) && (o.kind !== 'text' || !e.target.closest('.ProseMirror'))) {
+    e.preventDefault()
+    return startMove(e, o)
+  }
+  if (o.kind === 'text' || o.kind === 'table') {
     if (!e.target.closest('.ProseMirror')) {
       e.preventDefault()
-      selectObj(o.id, { keepEdit: true })
-      editors.get(o.id)?.commands.focus('end')
+      selectObj(o.id, { keepEdit: true, solo: true })
+      const td = e.target.closest('td[data-r]')
+      if (o.kind === 'table' && td) focusCell(o, +td.dataset.r, +td.dataset.c)
+      else editors.get(o.id)?.commands.focus('end')
     }
     return
   }
   if (o.kind === 'shape' && editId === o.id && e.target.closest('.ProseMirror')) return
   e.preventDefault()
-  selectObj(o.id)
+  if (!(selId === o.id || extra.has(o.id))) selectObj(o.id)
   startMove(e, o)
 })
+// kéo trên vùng trống: khoanh vùng để chọn nhiều đối tượng
+function startMarquee(e) {
+  const p0 = toSlide(e)
+  const add = e.shiftKey || e.ctrlKey || e.metaKey
+  const before = add ? selList().map((o) => o.id) : []
+  let box = null
+  const mm = (ev) => {
+    const p = toSlide(ev)
+    const r = { x: Math.min(p0.x, p.x), y: Math.min(p0.y, p.y), w: Math.abs(p.x - p0.x), h: Math.abs(p.y - p0.y) }
+    if (!box && r.w + r.h < 4) return
+    if (!box) {
+      exitEdit(false)
+      box = document.createElement('div')
+      box.className = 'marquee'
+      slideEl.appendChild(box)
+    }
+    box.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`
+    box.r = r
+  }
+  const mu = () => {
+    document.removeEventListener('mousemove', mm)
+    document.removeEventListener('mouseup', mu)
+    if (!box) return deselect()
+    const r = box.r
+    box.remove()
+    const inside = slide().objs.filter((o) => o.x >= r.x && o.y >= r.y && o.x + o.w <= r.x + r.w && o.y + o.h <= r.y + r.h && !(o.ph && o.kind === 'text' && isEmptyDoc(o.doc)))
+    const ids = [...new Set([...before, ...inside.flatMap((o) => groupIds(o.id))])]
+    selectIds(ids)
+  }
+  document.addEventListener('mousemove', mm)
+  document.addEventListener('mouseup', mu)
+}
 holder.addEventListener('dblclick', (e) => {
   const el = e.target.closest('.obj')
   const o = el && objById(el.dataset.id)
@@ -353,21 +566,76 @@ function dragLoop(e, onMove, onEnd) {
 function startMove(e, o) {
   if (!o) return
   e.preventDefault()
-  const ox = o.x
-  const oy = o.y
+  const list = selList().length ? selList() : [o]
+  const orig = list.map((x) => ({ x, ox: x.x, oy: x.y }))
+  const b0 = bbox(list)
   dragLoop(e, (dx, dy, ev) => {
-    let nx = Math.round(ox + dx)
-    let ny = Math.round(oy + dy)
+    let mx = Math.round(dx)
+    let my = Math.round(dy)
     if (!ev.altKey) {
       // hút vào giữa trang
-      const cx = nx + o.w / 2
-      const cy = ny + o.h / 2
-      if (Math.abs(cx - W / 2) < 8) nx = Math.round(W / 2 - o.w / 2)
-      if (Math.abs(cy - H / 2) < 8) ny = Math.round(H / 2 - o.h / 2)
+      const cx = b0.x + mx + b0.w / 2
+      const cy = b0.y + my + b0.h / 2
+      if (Math.abs(cx - W / 2) < 8) mx = Math.round(W / 2 - b0.w / 2 - b0.x)
+      if (Math.abs(cy - H / 2) < 8) my = Math.round(H / 2 - b0.h / 2 - b0.y)
     }
-    o.x = nx
-    o.y = ny
+    for (const it of orig) {
+      it.x.x = it.ox + mx
+      it.x.y = it.oy + my
+      refreshObj(it.x)
+    }
+  })
+}
+// xoay bằng tay kéo tròn phía trên khung
+function startRotate(e) {
+  e.preventDefault()
+  e.stopPropagation()
+  const o = selObj()
+  if (!o || extra.size) return
+  const cx = o.x + o.w / 2
+  const cy = o.y + o.h / 2
+  dragLoop(e, (dx, dy, ev) => {
+    const p = toSlide(ev)
+    let a = (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI + 90
+    a = ev.shiftKey ? Math.round(a / 15) * 15 : Math.round(a)
+    a = ((a % 360) + 360) % 360
+    if (Math.abs(a) < 3 || Math.abs(a - 360) < 3) a = 0
+    if (a) o.rot = a
+    else delete o.rot
     refreshObj(o)
+  }, () => syncToolbar())
+}
+// kéo góc khung khi chọn cả nhóm: phóng to / thu nhỏ đều các thành phần
+function startGroupResize(e, hd) {
+  e.preventDefault()
+  e.stopPropagation()
+  const list = selList()
+  const b = bbox(list)
+  const orig = list.map((x) => ({ x, r: { x: x.x, y: x.y, w: x.w, h: x.h } }))
+  const ratio = b.w / b.h
+  dragLoop(e, (dx, dy, ev) => {
+    let { x, y, w, h } = b
+    if (hd.includes('e')) w = b.w + dx
+    if (hd.includes('s')) h = b.h + dy
+    if (hd.includes('w')) { w = b.w - dx; x = b.x + dx }
+    if (hd.includes('n')) { h = b.h - dy; y = b.y + dy }
+    if (hd.length === 2 && !ev.shiftKey) {
+      if (Math.abs(w / b.w) > Math.abs(h / b.h)) h = w / ratio
+      else w = h * ratio
+      if (hd.includes('w')) x = b.x + b.w - w
+      if (hd.includes('n')) y = b.y + b.h - h
+    }
+    w = Math.max(20, w)
+    h = Math.max(20, h)
+    const sx = w / b.w
+    const sy = h / b.h
+    for (const it of orig) {
+      it.x.x = Math.round(x + (it.r.x - b.x) * sx)
+      it.x.y = Math.round(y + (it.r.y - b.y) * sy)
+      it.x.w = Math.max(8, Math.round(it.r.w * sx))
+      it.x.h = Math.max(8, Math.round(it.r.h * sy))
+      refreshObj(it.x)
+    }
   })
 }
 function startResize(e, hd) {
@@ -377,7 +645,11 @@ function startResize(e, hd) {
   if (!o) return
   const b = { x: o.x, y: o.y, w: o.w, h: o.h }
   const ratio = b.w / b.h
-  dragLoop(e, (dx, dy, ev) => {
+  const ang = -((o.rot || 0) * Math.PI) / 180
+  dragLoop(e, (gx, gy, ev) => {
+    // đổi khoảng kéo sang trục của đối tượng (khi đã xoay)
+    const dx = gx * Math.cos(ang) - gy * Math.sin(ang)
+    const dy = gx * Math.sin(ang) + gy * Math.cos(ang)
     let { x, y, w, h } = b
     if (hd.includes('e')) w = b.w + dx
     if (hd.includes('s')) h = b.h + dy
@@ -459,11 +731,12 @@ function addObj(o, { edit = false } = {}) {
   scheduleThumb(cur)
 }
 function deleteObj() {
-  const o = selObj()
-  if (!o) return
+  const list = selList()
+  if (!list.length) return
   snapshot()
-  slide().objs = slide().objs.filter((x) => x !== o)
+  slide().objs = slide().objs.filter((x) => !list.includes(x))
   selId = null
+  extra = new Set()
   editId = null
   buildStage()
   scheduleSave()
@@ -485,37 +758,105 @@ function arrange(kind) {
   scheduleThumb(cur)
 }
 function nudge(dx, dy) {
-  const o = selObj()
-  if (!o) return
+  const list = selList()
+  if (!list.length) return
   snapshot()
-  o.x += dx
-  o.y += dy
-  refreshObj(o)
+  for (const o of list) {
+    o.x += dx
+    o.y += dy
+    refreshObj(o)
+  }
   scheduleSave()
   scheduleThumb(cur)
 }
 let clip = null
 function copyObj(cut = false) {
-  const o = selObj()
-  if (!o) return false
-  clip = { kind: 'obj', data: clone(o) }
+  const list = selList()
+  if (!list.length) return false
+  clip = { kind: 'obj', data: clone(list) }
   if (cut) deleteObj()
   return true
 }
 function pasteObj() {
   if (clip?.kind !== 'obj') return false
-  const o = clone(clip.data)
-  o.id = uid()
-  delete o.ph
-  if (objById(clip.data.id)) {
-    o.x += 20
-    o.y += 20
-    clip.data.x += 20
-    clip.data.y += 20
-  }
-  if (o.anim) delete o.anim
-  addObj(o)
+  const shift = clip.data.some((d) => objById(d.id))
+  const groups = {}
+  const made = clip.data.map((d) => {
+    const o = clone(d)
+    o.id = uid()
+    delete o.ph
+    delete o.anim
+    if (o.group) o.group = groups[o.group] ||= uid('g')
+    if (shift) { o.x += 20; o.y += 20 }
+    return o
+  })
+  if (shift) for (const d of clip.data) { d.x += 20; d.y += 20 }
+  snapshot()
+  slide().objs.push(...made)
+  buildStage()
+  selectIds(made.map((o) => o.id))
+  scheduleSave()
+  scheduleThumb(cur)
   return true
+}
+// ---- căn chỉnh, phân bố, nhóm, xoay ----
+function alignObjs(kind) {
+  const list = selList()
+  if (!list.length) return toast('Hãy chọn đối tượng trước (giữ Shift để chọn nhiều).')
+  const single = list.length === 1
+  const b = single ? { x: 0, y: 0, w: W, h: H } : bbox(list)
+  if ((kind === 'distH' || kind === 'distV') && list.length < 3) return toast('Phân bố đều cần chọn từ 3 đối tượng trở lên (giữ Shift để chọn nhiều).')
+  snapshot()
+  if (kind === 'distH' || kind === 'distV') {
+    const k = kind === 'distH' ? ['x', 'w'] : ['y', 'h']
+    const sorted = [...list].sort((a, c) => a[k[0]] - c[k[0]])
+    const total = sorted.reduce((t, o) => t + o[k[1]], 0)
+    const gap = (b[k[1]] - total) / (sorted.length - 1)
+    let pos = b[k[0]]
+    for (const o of sorted) { o[k[0]] = Math.round(pos); pos += o[k[1]] + gap }
+  } else {
+    for (const o of list) {
+      if (kind === 'left') o.x = b.x
+      if (kind === 'center') o.x = Math.round(b.x + (b.w - o.w) / 2)
+      if (kind === 'right') o.x = b.x + b.w - o.w
+      if (kind === 'top') o.y = b.y
+      if (kind === 'middle') o.y = Math.round(b.y + (b.h - o.h) / 2)
+      if (kind === 'bottom') o.y = b.y + b.h - o.h
+    }
+  }
+  for (const o of list) refreshObj(o)
+  scheduleSave()
+  scheduleThumb(cur)
+}
+function groupObjs(on) {
+  const list = selList()
+  if (on) {
+    if (list.length < 2) return toast('Giữ Shift rồi bấm để chọn từ 2 đối tượng trở lên, sau đó bấm Nhóm.')
+    snapshot()
+    const g = uid('g')
+    for (const o of list) o.group = g
+    toast(`Đã nhóm ${list.length} đối tượng. Bấm vào nhóm để kéo cả nhóm; bấm thêm lần nữa để chọn riêng từng phần.`)
+  } else {
+    if (!list.some((o) => o.group)) return toast('Đối tượng đang chọn chưa được nhóm.')
+    snapshot()
+    for (const o of list) delete o.group
+  }
+  scheduleSave()
+  selectObj(selId)
+}
+function rotateBy(d, abs = false) {
+  const list = selList()
+  if (!list.length) return toast('Hãy chọn đối tượng cần xoay.')
+  snapshot()
+  for (const o of list) {
+    const a = ((((abs ? d : (o.rot || 0) + d) % 360) + 360) % 360)
+    if (a) o.rot = a
+    else delete o.rot
+    refreshObj(o)
+  }
+  syncToolbar()
+  scheduleSave()
+  scheduleThumb(cur)
 }
 
 // ================= Ảnh, hộp chữ, hình =================
@@ -796,8 +1137,11 @@ function applyText(fn, needMsg = true) {
     if (needMsg) toast('Hãy bấm vào khung chữ hoặc bôi đen chữ trước.')
     return false
   }
-  const ch = t.whole ? t.ed.chain().selectAll() : t.ed.chain().focus()
-  fn(ch, t).run()
+  if (t.whole) {
+    // chỉ chọn khung (không gõ): áp cho toàn bộ chữ — mọi khung đang chọn, mọi ô của bảng
+    const eds = selList().filter((o) => o.kind !== 'image').flatMap((o) => (o.kind === 'table' ? cellEds.get(o.id) || [] : [editors.get(o.id)])).filter(Boolean)
+    for (const ed of eds) fn(ed.chain().selectAll(), { ...t, ed }).run()
+  } else fn(t.ed.chain().focus(), t).run()
   syncToolbar()
   return true
 }
@@ -922,6 +1266,9 @@ function syncToolbar() {
     $('#lineLabel').textContent = o.kind === 'image' ? 'Viền ảnh' : 'Đường viền'
     $('#styleLabel').textContent = o.kind === 'image' ? 'Kiểu ảnh' : 'Kiểu hình'
     $('#fillBtn').disabled = o.kind === 'image'
+    $('#tableGroup').classList.toggle('hidden', o.kind !== 'table')
+    if (o.kind === 'table') { $('#tblHeader').checked = o.header !== false; $('#tblBand').checked = o.band !== false }
+    if (document.activeElement !== $('#rotDeg')) $('#rotDeg').value = o.rot || 0
     if (document.activeElement !== $('#objW')) $('#objW').value = (o.w / PX_CM).toFixed(2)
     if (document.activeElement !== $('#objH')) $('#objH').value = (o.h / PX_CM).toFixed(2)
   }
@@ -967,26 +1314,31 @@ $('#linePop').addEventListener('click', (e) => { const b = e.target.closest('[da
 $('#lineCustom').addEventListener('change', (e) => { closePops(); setLine(e.target.value) })
 $('#lineW').addEventListener('change', () => { const o = selObj(); const c = o?.kind === 'image' ? o.border?.color : o?.line?.color; setLine(c || '#000000') })
 function setFill(c) {
-  const o = selObj()
-  if (!o || o.kind === 'image') return toast('Hãy chọn một hình hoặc khung chữ.')
+  const list = selList().filter((o) => o.kind !== 'image')
+  if (list[0]?.kind === 'table' && list.length === 1) { snapshot(); list[0].color = c === 'none' ? undefined : c; buildStage(); selectObj(list[0].id); scheduleSave(); return scheduleThumb(cur) }
+  if (!list.length) return toast('Hãy chọn một hình hoặc khung chữ.')
   snapshot()
-  if (c === 'none') delete o.fill
-  else o.fill = c
-  refreshObj(o)
+  for (const o of list) {
+    if (c === 'none') delete o.fill
+    else o.fill = c
+    refreshObj(o)
+  }
   scheduleSave()
   scheduleThumb(cur)
 }
 function setLine(c) {
-  const o = selObj()
-  if (!o) return toast('Hãy chọn một hình hoặc ảnh.')
+  const list = selList()
+  if (!list.length) return toast('Hãy chọn một hình hoặc ảnh.')
   snapshot()
   const w = +$('#lineW').value || 1.5
-  if (o.kind === 'image') {
-    if (c === 'none') delete o.border
-    else o.border = { color: c, w }
-  } else if (c === 'none') delete o.line
-  else o.line = { color: c, w }
-  refreshObj(o)
+  for (const o of list) {
+    if (o.kind === 'image') {
+      if (c === 'none') delete o.border
+      else o.border = { color: c, w }
+    } else if (c === 'none') delete o.line
+    else o.line = { color: c, w }
+    refreshObj(o)
+  }
   scheduleSave()
   scheduleThumb(cur)
 }
@@ -1194,6 +1546,131 @@ function runShow(from) {
   startShow(deck, from, { onExit: () => buildStage() })
 }
 
+// ================= Chổi định dạng =================
+let painter = null
+let painterClick = null
+function firstMarks(ed, onlySel) {
+  const st = ed.state
+  const sel = st.selection
+  let first = null
+  if (onlySel && !sel.empty) st.doc.nodesBetween(sel.from, sel.to, (n) => { if (!first && n.isText) first = n })
+  else st.doc.descendants((n) => { if (!first && n.isText) first = n })
+  return (first?.marks || []).filter((m) => m.type.name !== 'link').map((m) => ({ type: m.type.name, attrs: m.attrs }))
+}
+function startPainter(sticky) {
+  const o = selObj()
+  if (!o) return toast('Hãy chọn khung chữ, hình hoặc ảnh có định dạng mẫu trước.')
+  const ed = editors.get(o.id)
+  painter = { sticky, kind: o.kind, marks: ed && o.kind !== 'image' ? firstMarks(ed, editId === o.id) : [], fill: o.fill, line: o.line, border: o.border, valign: o.valign }
+  document.body.classList.add('painting')
+  $('#painterBtn').classList.add('on')
+  toast(sticky ? 'Chổi định dạng (nhiều lần): bấm vào đối tượng cần áp. Bấm Esc để thôi.' : 'Chổi định dạng: bấm vào khung chữ / hình cần áp định dạng (hoặc quét chữ trong khung đang gõ).')
+}
+function stopPainter() {
+  painter = null
+  document.body.classList.remove('painting')
+  $('#painterBtn').classList.remove('on')
+}
+function paintMarks(ch) {
+  ch = ch.unsetAllMarks()
+  for (const m of painter.marks) ch = ch.setMark(m.type, m.attrs)
+  return ch
+}
+function applyPainterTo(o) {
+  snapshot()
+  if (o.kind === 'image') {
+    if (painter.kind === 'image' || painter.border) {
+      if (painter.border) o.border = clone(painter.border)
+      else delete o.border
+    }
+    refreshObj(o)
+  } else {
+    if (painter.kind === 'shape' || (painter.kind === 'text' && (painter.fill || painter.line))) {
+      if (painter.fill) o.fill = painter.fill
+      else if (o.kind !== 'table') delete o.fill
+      if (painter.line) o.line = clone(painter.line)
+      else delete o.line
+      refreshObj(o)
+    }
+    if (painter.kind !== 'image') {
+      const eds = o.kind === 'table' ? cellEds.get(o.id) || [] : [editors.get(o.id)]
+      for (const ed of eds.filter(Boolean)) paintMarks(ed.chain().selectAll()).run()
+    }
+  }
+  selectObj(o.id)
+  scheduleSave()
+  scheduleThumb(cur)
+  if (!painter.sticky) stopPainter()
+}
+$('#painterBtn').addEventListener('dblclick', () => { clearTimeout(painterClick); stopPainter(); startPainter(true) })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && painter) stopPainter() }, true)
+// quét chữ trong khung đang gõ: áp định dạng cho phần vừa quét
+document.addEventListener('mouseup', (e) => {
+  if (!painter || !editId || !e.target.closest?.('#holder .ProseMirror')) return
+  setTimeout(() => {
+    const ed = editors.get(editId)
+    if (!ed || ed.state.selection.empty || !painter) return
+    paintMarks(ed.chain().focus()).run()
+    if (!painter.sticky) stopPainter()
+  }, 0)
+})
+
+// ================= In =================
+function printSlides() {
+  exitEdit(false)
+  const area = $('#printArea')
+  area.innerHTML = ''
+  deck.slides.forEach((s, i) => {
+    const pg = document.createElement('div')
+    pg.className = 'pg'
+    pg.appendChild(renderSlide(deck, s, i))
+    area.appendChild(pg)
+  })
+  setTimeout(() => window.print(), 150)
+}
+
+// ================= Bảng, căn chỉnh, nhóm, xoay (nút) =================
+{
+  const grid = $('#tblGrid')
+  for (let r = 1; r <= 8; r++) for (let c = 1; c <= 10; c++) grid.insertAdjacentHTML('beforeend', `<span data-r="${r}" data-c="${c}"></span>`)
+  grid.addEventListener('mouseover', (e) => {
+    const t = e.target.dataset
+    if (!t.r) return
+    $$('span', grid).forEach((x) => x.classList.toggle('on', +x.dataset.r <= +t.r && +x.dataset.c <= +t.c))
+    $('#tblGridLabel').textContent = `Bảng ${t.r} hàng × ${t.c} cột`
+  })
+  grid.addEventListener('click', (e) => { const t = e.target.dataset; if (t.r) insertTable(+t.r, +t.c) })
+}
+$('#tblColorPop').innerHTML = swatches(COLORS.filter(([c]) => c !== '#ffffff'), 'data-tblc') + '<div class="pop-row"><button data-tblc="">Theo bản mẫu</button></div>'
+$('#tblColorPop').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tblc]')
+  const o = selObj()
+  if (!b || o?.kind !== 'table') return
+  closePops()
+  snapshot()
+  if (b.dataset.tblc) o.color = b.dataset.tblc
+  else delete o.color
+  buildStage()
+  selectObj(o.id)
+  scheduleSave()
+  scheduleThumb(cur)
+})
+$$('[data-tbl]').forEach((b) => b.addEventListener('click', () => tableOp(b.dataset.tbl)))
+$('#tblHeader').addEventListener('change', () => tableOp('header'))
+$('#tblBand').addEventListener('change', () => tableOp('band'))
+document.addEventListener('click', (e) => {
+  const al = e.target.closest('[data-al]')
+  if (al) { closePops(); return alignObjs(al.dataset.al) }
+  const g = e.target.closest('[data-grp]')
+  if (g) { closePops(); return groupObjs(g.dataset.grp === 'group') }
+  const r = e.target.closest('[data-rot]')
+  if (r) { closePops(); return rotateBy(+r.dataset.rot, r.dataset.rot === '0') }
+})
+$('#rotDeg').addEventListener('change', (e) => rotateBy(+e.target.value || 0, true))
+document.addEventListener('mousedown', (e) => {
+  if (e.target.closest('[data-pop="alignPop"]')) $('#alignNote').textContent = selList().length > 1 ? `Căn ${selList().length} đối tượng với nhau` : 'Căn theo trang chiếu (chọn nhiều đối tượng để căn với nhau)'
+}, true)
+
 // ================= Lệnh =================
 const ACTIONS = {
   undo, redo,
@@ -1235,6 +1712,8 @@ const ACTIONS = {
   animLater: () => moveAnim(1),
   showStart: () => runShow(0),
   showHere: () => runShow(cur),
+  print: () => printSlides(),
+  painter: () => { if (painter) return stopPainter(); painterClick = setTimeout(() => startPainter(false), 0) },
   copy: () => {
     const t = textTarget()
     if (t && !t.whole && !t.ed.state.selection.empty) { t.ed.commands.focus(); document.execCommand('copy'); return }
@@ -1290,6 +1769,10 @@ document.addEventListener('keydown', (e) => {
   if (mod && (k === 'y' || (k === 'z' && e.shiftKey)) && !inInput) { e.preventDefault(); return redo() }
   if (mod && k === 'm') { e.preventDefault(); return addSlide() }
   if (mod && k === 's') { e.preventDefault(); return saveFile() }
+  if (mod && k === 'o') { e.preventDefault(); return $('#openInput').click() }
+  if (mod && k === 'p') { e.preventDefault(); return printSlides() }
+  if (mod && k === 'g' && !inInput && !inEditor) { e.preventDefault(); return groupObjs(!e.shiftKey) }
+  if (mod && k === 'a' && !inInput && !inEditor && slideEl) { e.preventDefault(); return selectIds(slide().objs.filter((o) => !(o.ph && o.kind === 'text' && isEmptyDoc(o.doc))).map((o) => o.id)) }
   if (mod && k === 'k' && !inInput) { e.preventDefault(); return openLinkDialog() }
   if (inInput || inEditor) return
   if (e.key === 'Escape') {
@@ -1514,8 +1997,15 @@ $('#openInput').addEventListener('change', async (e) => {
   if (!f) return
   try {
     const { importPptx } = await import('./export-pptx.js')
-    const d = await importPptx(await f.arrayBuffer())
-    if (!d) return showAlert('Không mở được', 'Phần mềm chỉ mở được tệp .pptx đã lưu từ chính phần mềm này. Tệp tạo bằng PowerPoint em hãy mở bằng PowerPoint.', false)
+    const buf = await f.arrayBuffer()
+    let d = await importPptx(buf)
+    if (!d) {
+      // tệp làm bằng PowerPoint: đọc chữ, ảnh, hình, bảng
+      const { importForeignPptx } = await import('./import-pptx.js')
+      d = await importForeignPptx(buf)
+      if (!d) return showAlert('Không mở được', 'Tệp không có trang chiếu nào, hoặc không phải tệp .pptx.', false)
+      toast('Đã mở tệp PowerPoint. Một số thứ (biểu đồ, SmartArt, video, hiệu ứng đối tượng) không mở được.')
+    }
     for (const s of d.slides) for (const o of s.objs) if (o.kind === 'image' && o.src?.startsWith('data:')) o.src = await putImage(o.src)
     snapshot()
     deck = normalizeDeck(d)

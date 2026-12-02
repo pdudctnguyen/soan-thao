@@ -34,8 +34,8 @@ npm run build           # tạo dist/index.html, dist/bang-tinh/ và dist/trinh-
 ```
 
 ## Giới hạn hiện tại
-- Trình chiếu: mở được tệp .pptx do chính phần mềm lưu; tệp tạo bằng PowerPoint thì chưa mở được. Chưa có bảng, biểu đồ, âm thanh/video trong trang chiếu. Ảnh lưu trong trình duyệt (IndexedDB), bài lưu tạm trong localStorage.
-- Bảng tính: 100 hàng × 26 cột (A–Z) mỗi trang tính. Biểu đồ được lưu vào .xlsx dưới dạng ảnh. Chưa có định dạng có điều kiện, cố định hàng/cột.
+- Trình chiếu: mở được tệp .pptx của PowerPoint (chữ, định dạng, ảnh, hình cơ bản, bảng, nhóm, màu/ảnh nền, chuyển trang); không mở được biểu đồ, SmartArt, video, hình vẽ tự do, hiệu ứng đối tượng. Chưa có biểu đồ, âm thanh/video trong trang chiếu. Ảnh lưu trong trình duyệt (IndexedDB), bài lưu tạm trong localStorage.
+- Bảng tính: 300 hàng × 52 cột (A–AZ) mỗi trang tính. Biểu đồ được lưu vào .xlsx dưới dạng ảnh. Chưa có định dạng có điều kiện, cố định hàng/cột.
 - Chia trang theo từng khối: một đoạn văn / bảng cao hơn cả trang sẽ không bị cắt đôi (tràn qua lề dưới).
 - Trang đầu khác: trang 1 không có đầu/chân trang (chưa soạn được đầu trang riêng cho trang 1).
 - Mở `.docx` có sẵn: giữ chữ, đậm/nghiêng, bảng, danh sách, ảnh; mất màu chữ, cỡ chữ, lề.

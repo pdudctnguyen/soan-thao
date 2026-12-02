@@ -52,6 +52,54 @@ export function placeObj(el, o, z) {
   el.style.width = `${o.w}px`
   el.style.height = `${o.h}px`
   el.style.zIndex = String(z + 1)
+  el.style.transform = o.rot ? `rotate(${o.rot}deg)` : ''
+}
+
+// ---------------- Bảng ----------------
+// o.cells: [[doc]] · o.colW: tỉ lệ độ rộng cột · o.header: hàng tiêu đề tô màu · o.band: hàng xen kẽ
+export function tint(hex, k) {
+  const n = parseInt(String(hex).slice(1), 16)
+  const f = (v) => Math.round(v + (255 - v) * k).toString(16).padStart(2, '0')
+  return `#${f(n >> 16)}${f((n >> 8) & 255)}${f(n & 255)}`
+}
+export function tableColors(o, deck) {
+  const th = theme(deck)
+  const accent = o.color || th.accent
+  return { accent, band: tint(accent, 0.8), plain: tint(accent, 0.9), text: '#000000', headText: '#ffffff', font: th.body.font }
+}
+// fill(div, doc, r, c): đổ nội dung vào ô (tĩnh hoặc trình soạn)
+export function buildTable(o, deck, fill) {
+  const col = tableColors(o, deck)
+  const tbl = document.createElement('table')
+  tbl.className = 'tbl'
+  tbl.style.fontFamily = fontCss(col.font)
+  const cg = document.createElement('colgroup')
+  const total = (o.colW || []).reduce((a, b) => a + b, 0) || o.cells[0].length
+  o.cells[0].forEach((_, c) => {
+    const cl = document.createElement('col')
+    cl.style.width = `${((o.colW?.[c] || 1) / total) * 100}%`
+    cg.appendChild(cl)
+  })
+  tbl.appendChild(cg)
+  o.cells.forEach((row, r) => {
+    const tr = document.createElement('tr')
+    const head = o.header !== false && r === 0
+    row.forEach((doc, c) => {
+      const td = document.createElement('td')
+      td.style.background = head ? col.accent : o.band !== false && r % 2 === (o.header !== false ? 1 : 0) ? col.band : col.plain
+      td.style.color = head ? col.headText : col.text
+      if (head) td.style.fontWeight = '700'
+      td.dataset.r = r
+      td.dataset.c = c
+      const div = document.createElement('div')
+      div.className = 'cell-tx'
+      td.appendChild(div)
+      fill(div, doc, r, c)
+      tr.appendChild(td)
+    })
+    tbl.appendChild(tr)
+  })
+  return tbl
 }
 
 // Nội dung bên trong một đối tượng (trừ phần chữ khi đang soạn)
@@ -88,7 +136,9 @@ export function renderSlide(deck, slide, index, { show = false } = {}) {
     el.dataset.id = o.id
     placeObj(el, o, z)
     fillObjVisual(el, o)
-    if (o.kind !== 'image') {
+    if (o.kind === 'table') {
+      el.appendChild(buildTable(o, deck, (div, doc) => { div.innerHTML = `<div class="tx">${docHtml(doc)}</div>` }))
+    } else if (o.kind !== 'image') {
       const wrap = document.createElement('div')
       wrap.className = `tx-wrap v-${o.valign || (o.kind === 'shape' ? 'middle' : 'top')}`
       const tx = document.createElement('div')
